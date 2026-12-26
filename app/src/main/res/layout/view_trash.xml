@@ -17,10 +17,24 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:background="@color/color_primary"
-            app:menu="@menu/menu_trash"
             app:navigationIcon="@drawable/ic_arrow_left_vector"
             app:title="@string/recycle_bin"
-            app:titleTextAppearance="@style/AppTheme.ActionBar.TitleTextStyle" />
+            app:titleTextAppearance="@style/AppTheme.ActionBar.TitleTextStyle">
+
+            <TextView
+                android:id="@+id/trash_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/normal_icon_size"
+                android:layout_gravity="end"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:paddingHorizontal="@dimen/activity_margin"
+                android:text="@string/empty_recycle_bin"
+                android:textSize="@dimen/bigger_text_size"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+        </com.google.android.material.appbar.MaterialToolbar>
 
     </org.fossify.commons.views.MyAppBarLayout>
 

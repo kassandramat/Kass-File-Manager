@@ -91,6 +91,23 @@ private fun getClosestPath(shownPath: String, items: List<SidePanelItem>): Strin
         .maxByOrNull { it.length }
 }
 
+/** The position of a storage device or folder and of everything that is expanded below it. */
+fun getRowsBelow(path: String, items: List<SidePanelItem>): IntRange {
+    val first = items.indexOfFirst { it.isRowOf(path) }
+    if (first == -1) {
+        return IntRange.EMPTY
+    }
+
+    val count = items.drop(first + 1).takeWhile { it is SidePanelItem.Folder && it.path.isInside(path) }.size
+    return first..first + count
+}
+
+private fun SidePanelItem.isRowOf(path: String) = when (this) {
+    is SidePanelItem.Storage -> location.path == path
+    is SidePanelItem.Folder -> this.path == path
+    else -> false
+}
+
 /** For example "SD card / Music" for "/storage/1234-5678/Music/Jazz". */
 fun getParentLabel(path: String, location: StorageLocation?): String {
     if (path == location?.path) {

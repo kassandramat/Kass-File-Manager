@@ -41,6 +41,8 @@ class SidePanelAdapter(
         private const val EXPANDED_ROTATION = 180f
         private const val SMALLER_TEXT_FACTOR = 0.85f
         private const val FOLDER_TEXT_FACTOR = 0.95f
+        private const val DIVIDER_ALPHA = 0.2f
+        private const val SUBTITLE_ALPHA = 0.8f
         private const val UNAVAILABLE_ALPHA = 0.5f
         private const val ALMOST_FULL_PERCENTAGE = 90
 
@@ -76,7 +78,9 @@ class SidePanelAdapter(
             is SidePanelItem.Storage -> bindStorage(ItemSidePanelEntryBinding.bind(view), item)
             is SidePanelItem.Folder -> bindFolder(ItemSidePanelFolderBinding.bind(view), item)
             is SidePanelItem.Trash -> bindTrash(ItemSidePanelEntryBinding.bind(view), item)
-            is SidePanelItem.Divider -> view.setBackgroundColor(view.context.getProperTextColor())
+            is SidePanelItem.Divider -> {
+                view.setBackgroundColor(view.context.getProperTextColor().adjustAlpha(DIVIDER_ALPHA))
+            }
         }
     }
 
@@ -107,8 +111,8 @@ class SidePanelAdapter(
             binding.root.context.getString(R.string.storage_not_connected)
         }
 
-        bindEntry(binding, item.name, parent, R.drawable.ic_folder_vector, item.isSelected)
-        binding.root.alpha = if (item.isAvailable) 1f else UNAVAILABLE_ALPHA
+        val alpha = if (item.isAvailable) 1f else UNAVAILABLE_ALPHA
+        bindEntry(binding, item.name, parent, R.drawable.ic_folder_vector, item.isSelected, alpha)
         binding.root.setOnClickListener { listener.folderClicked(item.path) }
     }
 
@@ -199,15 +203,20 @@ class SidePanelAdapter(
         subtitle: String,
         icon: Int,
         isSelected: Boolean,
+        alpha: Float = 1f,
     ) {
         val context = binding.root.context
         val textColor = context.getProperTextColor()
         val textSize = context.getTextSize()
         binding.apply {
             // rows are recycled, only some kinds of them change these again
-            root.alpha = 1f
             sidePanelEntryUsage.beGone()
             sidePanelEntryChevron.beGone()
+
+            // not for the row itself, the animations of the list change that
+            sidePanelEntryIcon.alpha = alpha
+            sidePanelEntryTitle.alpha = alpha
+            sidePanelEntrySubtitle.alpha = alpha * SUBTITLE_ALPHA
 
             sidePanelEntryIcon.setImageResource(icon)
             sidePanelEntryIcon.applyColorFilter(textColor)

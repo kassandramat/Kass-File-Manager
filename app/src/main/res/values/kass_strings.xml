@@ -31,6 +31,7 @@
     <string name="delete_for_good">Delete permanently</string>
     <string name="deletion_is_final">This cannot be undone.</string>
     <string name="no_trash_here">There is no recycle bin here, so this cannot be undone.</string>
+    <string name="skip_trash_confirmation">Do not ask before moving items to the recycle bin</string>
     <string name="moved_to_trash">Moved to the recycle bin</string>
     <string name="not_moved_to_trash">Not moved to the recycle bin and still there: %1$s\n\nYou can choose to skip the recycle bin when you delete it again.</string>
     <string name="system_folder_needed">The system and many apps need the folder “Android”, so it cannot be deleted.</string>

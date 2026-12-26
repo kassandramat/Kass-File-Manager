@@ -52,12 +52,8 @@ class TrashScreen(
             trashInfo.text = activity.getString(R.string.trash_info, TrashFolder.RETENTION_DAYS)
             trashToolbar.setNavigationContentDescription(R.string.back)
             trashToolbar.setNavigationOnClickListener { close() }
-            trashToolbar.setOnMenuItemClickListener {
-                askToEmpty()
-                true
-            }
+            trashEmpty.setOnClickListener { askToEmpty() }
         }
-        updateMenu()
     }
 
     fun onResume() {
@@ -69,12 +65,12 @@ class TrashScreen(
             trashToolbar.setBackgroundColor(backgroundColor)
             trashToolbar.setTitleTextColor(contrastColor)
             trashToolbar.navigationIcon?.applyColorFilter(contrastColor)
+            trashEmpty.setTextColor(contrastColor)
             trashInfo.setTextColor(activity.getProperTextColor())
             trashPlaceholder.setTextColor(activity.getProperTextColor())
             trashProgress.setIndicatorColor(primaryColor)
         }
         adapter.updateLook(activity.getProperTextColor())
-        updateMenu()
         refresh()
     }
 
@@ -122,7 +118,7 @@ class TrashScreen(
         if (!isWorking) {
             screen.trashProgress.hide()
         }
-        updateMenu()
+        updateButton()
     }
 
     private fun showItem(item: TrashItem) {
@@ -169,7 +165,7 @@ class TrashScreen(
     private fun work(action: () -> String?) {
         adapter.finishActMode()
         isWorking = true
-        updateMenu()
+        updateButton()
         screen.trashProgress.show()
         ensureBackgroundThread {
             val message = action()
@@ -186,8 +182,8 @@ class TrashScreen(
         }
     }
 
-    private fun updateMenu() {
-        screen.trashToolbar.menu.findItem(R.id.empty_trash).isVisible = adapter.items.isNotEmpty() && !isWorking
+    private fun updateButton() {
+        screen.trashEmpty.beVisibleIf(adapter.items.isNotEmpty() && !isWorking)
     }
 
     private fun getName(items: List<TrashItem>) = if (items.size == 1) "\"${items.single().name}\"" else getCount(items.size)

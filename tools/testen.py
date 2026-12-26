@@ -382,6 +382,26 @@ def teste_dateien(karte):
     pruefe("Sie liegt im Papierkorb der SD-Karte", im_papierkorb(karte) == ["Brief.txt"], im_papierkorb(karte))
 
 
+def teste_aussehen(karte):
+    """Bilder in dunklen Farben, sie sind nur zum Ansehen."""
+    print("\n=== Dunkle Farben")
+    shell("mkdir -p /sdcard/Documents/Rechnungen/2026; echo Text > '/sdcard/Documents/Ein alter Brief.txt'")
+    shell("cmd uimode night yes")
+    time.sleep(3)
+    starte_app()
+    oeffne("Interner Speicher", "Documents")
+    tippe(beschreibung="Zu Favoriten hinzufügen")
+    loesche("Ein alter Brief.txt", bild="80-dunkel-frage")
+    tippe_leiste(beschreibung="Ordner in Interner Speicher anzeigen")
+    warte_bis(baum)
+    foto("81-dunkel-baum")
+    tippe_leiste(beschreibung="Ordner in Interner Speicher ausblenden")
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(kennung="trash_item_name")
+    foto("82-dunkel-papierkorb")
+    shell("cmd uimode night no")
+
+
 def teste_baum(karte):
     print("\n=== Ordnerbaum")
     shell(f"mkdir -p /sdcard/.versteckt /sdcard/Documents/Rechnungen/2026 {karte}/Alben/Jazz")
@@ -425,9 +445,7 @@ def teste_baum(karte):
     pruefe("Gelöschte Ordner verschwinden von selbst", warte_bis(lambda: "Verträge" not in baum(), 15), baum())
 
     tippe_leiste(beschreibung="Ordner in SD-Karte anzeigen")
-    time.sleep(1)
-    rolle_leiste(nach_unten=True)
-    pruefe("Ordner der SD-Karte", {"Alben", "Belege"} <= set(baum()), baum())
+    pruefe("Ordner der SD-Karte rollen in Sicht", warte_bis(lambda: {"Alben", "Belege"} <= set(baum())), baum())
     tippe_leiste(text="Alben", kennung="side_panel_folder_title")
     pruefe("Ordner der SD-Karte öffnet sich", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
     foto("32-baum-sd-karte")
@@ -461,6 +479,12 @@ def male_bilder():
         adb("push", f"/tmp/{name}.jpg", "/sdcard/DCIM/Urlaub/")
 
 
+def in_der_galerie():
+    """Die Fotos aus dem Test, die Android anderen Apps als Bilder anbietet."""
+    ausgabe = shell("content query --uri content://media/external/images/media --projection _data")
+    return sorted(re.findall(r"(?:Strand|Abend|Wald)\.jpg", ausgabe))
+
+
 def oeffne(speicher, *ordner):
     tippe_leiste(text=speicher, kennung="side_panel_entry_title")
     ort = {"Interner Speicher": "Intern"}.get(speicher, speicher)
@@ -486,6 +510,8 @@ def teste_papierkorb(karte):
     shell("echo Hallo > /sdcard/Download/Brief.txt; echo Zettel > /sdcard/Download/Zettel.txt; echo x > /sdcard/Download/x.txt")
     shell(f"echo Lied > {karte}/Alben/Lied.txt; echo Text > /sdcard/DCIM/Urlaub/Tag1/Tagebuch.txt")
     male_bilder()
+    shell("content call --uri content://media/ --method scan_volume --arg external_primary", pruefen=False)
+    pruefe("Die Galerie sieht die Fotos", warte_bis(lambda: len(in_der_galerie()) == 3), in_der_galerie())
     starte_app()
     pruefe("Leerer Papierkorb in der Leiste", warte_bis(lambda: papierkorb_anzeige() == "Leer"), seitenleiste())
 
@@ -512,6 +538,7 @@ def teste_papierkorb(karte):
     pruefe("Papierkorb zeigt alles, das Neueste zuerst", liste[:2] == ["Lied.txt", "Urlaub"] and set(liste) == {"Lied.txt", "Urlaub", "Strand.jpg", "Abend.jpg", "Brief.txt"}, liste)
     texte = [e.text for e in bildschirm()]
     pruefe("Ursprünglicher Ordner ist zu sehen", {"SD-Karte / Alben", "Intern / DCIM", "Intern / Download"} <= set(texte), texte)
+    pruefe("Die Galerie sieht die gelöschten Fotos nicht", not in_der_galerie(), in_der_galerie())
     pruefe("Restliche Zeit ist zu sehen", [t for t in texte if t.endswith("noch 30 Tage")], texte)
     pruefe("Papierkorb ist in der Leiste markiert", seitenleiste()[1] == ["Papierkorb"], seitenleiste()[1])
 
@@ -528,6 +555,7 @@ def teste_papierkorb(karte):
     foto("43-papierkorb-auswahl")
     tippe(beschreibung="Wiederherstellen")
     time.sleep(3)
+    pruefe("Wiederhergestellte Fotos kennt auch die Galerie", in_der_galerie() == ["Abend.jpg", "Strand.jpg"], in_der_galerie())
     pruefe("Mehrere auf einmal, der gelöschte Ordner entsteht neu",
            existiert("/sdcard/DCIM/Urlaub/Strand.jpg") and existiert("/sdcard/DCIM/Urlaub/Abend.jpg"), shell("ls -R /sdcard/DCIM"))
     tippe(text="Urlaub", kennung="trash_item_name")
@@ -576,9 +604,7 @@ def teste_papierkorb(karte):
     loesche("Brief.txt", "Zettel.txt")
     tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
     warte_auf(kennung="trash_item_name")
-    knopf = finde(text="Papierkorb leeren") or finde(text="PAPIERKORB LEEREN") or finde(beschreibung="Papierkorb leeren")
-    pruefe("Knopf zum Leeren", knopf, bildschirm())
-    knopf.tippen()
+    tippe(text="Papierkorb leeren")
     warte_auf(enthaelt="unwiederbringlich")
     foto("48-papierkorb-leeren")
     tippe(text="Ja")
@@ -604,25 +630,24 @@ def teste_papierkorb(karte):
     pruefe("Der Ordner „Android“ ist geschützt", not finde(text="Ja") and existiert("/sdcard/Android/media"), bildschirm())
     shell("input keyevent BACK")
 
-    shell("mkdir -p /sdcard/Suche/a; echo 1 > /sdcard/Suche/Beleg1.txt; echo 2 > /sdcard/Suche/a/Beleg2.txt")
+    shell("mkdir -p /sdcard/Belege/a; echo 1 > /sdcard/Belege/Beleg1.txt; echo 2 > /sdcard/Belege/a/Beleg2.txt")
     starte_app()
-    oeffne("Interner Speicher", "Suche")
+    oeffne("Interner Speicher", "Belege")
     tippe(kennung="top_toolbar_search")
     shell("input text Beleg")
     warte_auf(text="Beleg2.txt", kennung="item_name")
     shell("input keyevent BACK")  # nur die Tastatur
     time.sleep(1)
     loesche("Beleg1.txt", bild="50-papierkorb-suche")
-    pruefe("Löschen in der Suche", im_papierkorb()[-1] == "Beleg1.txt" and existiert("/sdcard/Suche/a/Beleg2.txt"), im_papierkorb())
+    pruefe("Löschen in der Suche", im_papierkorb()[-1] == "Beleg1.txt" and existiert("/sdcard/Belege/a/Beleg2.txt"), im_papierkorb())
     pruefe("Suchergebnis bleibt stehen", finde(text="Beleg2.txt", kennung="item_name") and not finde(text="Beleg1.txt", kennung="item_name"))
     tippe(kennung="top_toolbar_search_icon")
     pruefe("Nach der Suche taucht das Gelöschte nicht wieder auf",
            warte_auf(text="a", kennung="item_name") and not finde(text="Beleg1.txt", kennung="item_name"), bildschirm())
 
-    shell("mv /sdcard/Suche/a/Beleg2.txt /sdcard/Suche/")
-    shell(f"echo 3 > /sdcard/Suche/Beleg3.txt; mkdir -p /sdcard/Viele; cd /sdcard/Viele; for i in $(seq 1 400); do echo $i > Datei$i.txt; done", zeit=180)
+    shell("mkdir -p /sdcard/Archiv; cd /sdcard/Archiv; for i in $(seq 1 400); do echo $i > Datei$i.txt; done", zeit=180)
     starte_app()
-    oeffne("Interner Speicher", "Viele")
+    oeffne("Interner Speicher", "Archiv")
     tippe(text="Datei1.txt", kennung="item_name", lang=True)
     if not finde(beschreibung="Alle auswählen"):
         tippe(beschreibung="Weitere Optionen")
@@ -642,8 +667,8 @@ def teste_papierkorb(karte):
     beginn = time.time()
     pruefe("Alle wiederherstellen", warte_bis(lambda: not im_papierkorb(), 90), len(im_papierkorb()))
     print(f"402 Einträge waren nach {time.time() - beginn:.0f} s wiederhergestellt")
-    pruefe("Alle sind wieder da", shell("ls /sdcard/Viele | wc -l").strip() == "400" and existiert("/sdcard/Suche/Beleg1.txt"), shell("ls /sdcard/Viele | wc -l"))
-    shell("rm -rf /sdcard/Viele /sdcard/Suche '/sdcard/DCIM/Urlaub (1)'")
+    pruefe("Alle sind wieder da", shell("ls /sdcard/Archiv | wc -l").strip() == "400" and existiert("/sdcard/Belege/Beleg1.txt"), shell("ls /sdcard/Archiv | wc -l"))
+    shell("rm -rf /sdcard/Archiv /sdcard/Belege '/sdcard/DCIM/Urlaub (1)'")
 
 
 def teste_fenster():
@@ -844,7 +869,7 @@ def main():
 
     tests = {
         "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
-        "papierkorb": (lambda: teste_papierkorb(karte), lambda: teste_baum(karte)),
+        "papierkorb": (lambda: teste_papierkorb(karte), lambda: teste_baum(karte), lambda: teste_aussehen(karte)),
         "usb": (teste_usb, teste_ersten_start),
     }
     for test in tests[sys.argv[2]]:

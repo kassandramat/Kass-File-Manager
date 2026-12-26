@@ -10,6 +10,7 @@ import android.widget.RelativeLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.beGone
@@ -81,6 +82,7 @@ class SidePanel(
     private var locations = emptyList<StorageLocation>()
     private var subfolders = emptyMap<String, List<Subfolder>>()
     private var trashSummary: TrashSummary? = null
+    private var expandedPath = ""
 
     private val locationsLoader = BackgroundLoader(activity, ::loadLocations, ::onLocationsLoaded)
 
@@ -176,6 +178,7 @@ class SidePanel(
             // the folders in it should be collapsed too when it is expanded the next time
             expandedFolders.filterNot { it == path || it.startsWith("${path.trimEnd('/')}/") }.toSet()
         } else {
+            expandedPath = path
             expandedFolders + path
         }
         showItems()
@@ -267,7 +270,22 @@ class SidePanel(
             isTrashOpen = trashScreen?.isOpen == true,
             currentPath = getCurrentPath()
         )
-        adapter.submitList(buildSidePanelItems(content))
+        adapter.submitList(buildSidePanelItems(content)) {
+            if (expandedPath in subfolders) {
+                scrollToFolders(expandedPath)
+                expandedPath = ""
+            }
+        }
+    }
+
+    /** The folders below the last visible row would appear out of sight. */
+    private fun scrollToFolders(path: String) {
+        val layoutManager = list.layoutManager as LinearLayoutManager
+        val visibleRows = layoutManager.run { findLastCompletelyVisibleItemPosition() - findFirstVisibleItemPosition() }
+        val rows = getRowsBelow(path, adapter.currentList)
+        if (!rows.isEmpty() && visibleRows > 0) {
+            list.smoothScrollToPosition(rows.last.coerceAtMost(rows.first + visibleRows - 1))
+        }
     }
 
     private fun loadLocations(): Pair<List<StorageLocation>, Map<String, List<Subfolder>>> {

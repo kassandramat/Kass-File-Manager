@@ -43,7 +43,6 @@
             android:id="@+id/side_panel_entry_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alpha="0.8"
             android:ellipsize="middle"
             android:singleLine="true"
             android:textSize="@dimen/normal_text_size"

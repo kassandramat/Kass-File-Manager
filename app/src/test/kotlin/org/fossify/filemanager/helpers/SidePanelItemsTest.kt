@@ -121,6 +121,24 @@ class SidePanelItemsTest {
     }
 
     @Test
+    fun `rows below a folder`() {
+        val items = build(tree)
+        fun names(path: String) = getRowsBelow(path, items).map {
+            when (val item = items[it]) {
+                is SidePanelItem.Storage -> item.location.label
+                is SidePanelItem.Folder -> item.name
+                else -> item.key
+            }
+        }
+        assertEquals(listOf("Interner Speicher", "Documents", "Music", "Jazz"), names(internal.path))
+        assertEquals(listOf("Music", "Jazz"), names("${internal.path}/Music"))
+        assertEquals(listOf("Documents"), names("${internal.path}/Documents"))
+        assertEquals(listOf("SD-Karte"), names(card.path))
+        assertTrue(names("${internal.path}/Pictures").isEmpty())
+        assertTrue(names("").isEmpty())
+    }
+
+    @Test
     fun `used space`() {
         assertEquals(61, internal.usedPercentage)
         assertEquals(94, card.usedPercentage)

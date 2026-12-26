@@ -28,6 +28,7 @@
     <string name="delete_for_good">Endgültig löschen</string>
     <string name="deletion_is_final">Das lässt sich nicht rückgängig machen.</string>
     <string name="no_trash_here">Hier gibt es keinen Papierkorb. Das Löschen lässt sich nicht rückgängig machen.</string>
+    <string name="skip_trash_confirmation">Beim Löschen nicht nachfragen, außer es ist endgültig</string>
     <string name="moved_to_trash">In den Papierkorb verschoben</string>
     <string name="not_moved_to_trash">Nicht in den Papierkorb verschoben und noch vorhanden: %1$s\n\nBeim nächsten Löschen kannst Du auswählen, dass der Papierkorb übersprungen wird.</string>
     <string name="system_folder_needed">Das System und viele Apps brauchen den Ordner „Android“, deshalb lässt er sich nicht löschen.</string>
