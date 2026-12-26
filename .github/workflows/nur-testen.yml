@@ -21,8 +21,8 @@ jobs:
       matrix:
         teil: [oberflaeche, usb]
         art:
-          - {name: "37.0", abbild: "system-images;android-37.0;google_apis;x86_64", kanal: 0}
-          - {name: "37.2 neu", abbild: "system-images;android-37.2;google_apis;x86_64", kanal: 3}
+          - {name: "36", abbild: "system-images;android-36;google_apis;x86_64", kanal: 0}
+          - {name: "36.1", abbild: "system-images;android-36.1;google_apis;x86_64", kanal: 0}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

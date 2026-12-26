@@ -475,6 +475,8 @@ def pruefe_abstuerze():
     pruefe("Keine Abstürze der App", not eigene, "\n".join(eigene)[:5000])
     for zeile in sorted(set(re.findall(r"Abort message: .*|>>> \S+ <<<", protokoll))):
         print("  im Simulator:", zeile)
+    for block in [b for b in bloecke if ">>> system_server" in b][:1]:
+        print("\n".join(z for z in block.splitlines() if re.search(r"signal|Abort|name:| #\d\d ", z))[:5000])
 
 
 def zeige_systemfehler():

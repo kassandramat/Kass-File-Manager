@@ -75,7 +75,7 @@ C
 
 abbild="${ABBILD:-system-images;android-37.0;google_apis;x86_64}"
 yes 2>/dev/null | sdkmanager --channel="${KANAL:-0}" --install emulator platform-tools "$abbild" > /dev/null || true
-echo "Systemabbild: $abbild, $(emulator -version 2>/dev/null | grep -m1 -i version)"
+echo "Systemabbild: $abbild, $(emulator -version 2>&1 | grep -m1 -i "emulator version")"
 echo no | avdmanager create avd --force --name test --package "$abbild" --device pixel_tablet > /dev/null
 
 # der voreingestellte Speicher ist schon mit dem System fast voll
