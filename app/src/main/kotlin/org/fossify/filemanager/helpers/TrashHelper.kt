@@ -30,7 +30,7 @@ class TrashHelper(private val context: Context) {
     /** False if there is something among it that can only be deleted for good. */
     fun isAvailableFor(paths: List<String>): Boolean {
         val trashFolders = getTrashFolders()
-        return paths.all { getTrashFolder(it, trashFolders) != null }
+        return paths.all { path -> isMovable(path) && trashFolders.any { it.isResponsibleFor(File(path)) } }
     }
 
     /** Whether the folder is among it that is needed by nearly all apps. */
@@ -43,12 +43,9 @@ class TrashHelper(private val context: Context) {
     fun add(paths: List<String>): List<String> {
         // the clock can be wrong after the battery was empty, but it never was earlier than at the last check
         val now = maxOf(System.currentTimeMillis(), context.config.lastTrashCheck)
-        val trashFolders = getTrashFolders()
-        return paths.filter { path ->
-            val file = File(path)
-            val isMoved = getTrashFolder(path, trashFolders)?.add(file, now) == true
-            !isMoved && file.exists()
-        }
+        val movableFiles = paths.filter { isMovable(it) }.map { File(it) }
+        val movedFiles = getTrashFolders().flatMap { it.add(movableFiles, now) }.toSet()
+        return paths.filter { File(it) !in movedFiles && File(it).exists() }
     }
 
     /** The most recently deleted item is the first one. */
@@ -83,11 +80,8 @@ class TrashHelper(private val context: Context) {
         }
     }
 
-    private fun getTrashFolder(path: String, trashFolders: List<TrashFolder>): TrashFolder? {
-        // other apps cannot move anything out of these folders, even with the access to all files
-        val isMovable = !context.isRestrictedSAFOnlyRoot(path)
-        return if (isMovable) trashFolders.firstOrNull { it.isResponsibleFor(File(path)) } else null
-    }
+    /** Not even apps with access to all files can move something out of the folders of other apps. */
+    private fun isMovable(path: String) = !context.isRestrictedSAFOnlyRoot(path)
 
     /** According to its documentation getExternalFilesDirs() includes SD cards, but leaves out USB drives. */
     private fun getTrashFolders(): List<TrashFolder> {

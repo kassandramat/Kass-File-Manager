@@ -13,12 +13,17 @@ on:
       - "fastlane/**"
       - "graphics/**"
   workflow_dispatch:
+    inputs:
+      abbild:
+        description: "Anderes Systemabbild für den Test, zum Beispiel für eine neue Android-Version"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -89,6 +94,7 @@ jobs:
       - name: Testen
         env:
           BILDER_IM_PROTOKOLL: 1
+          ABBILD: ${{ inputs.abbild }}
         run: bash tools/testen.sh ausgabe/*.apk ${{ matrix.teil }}
 
       - name: Bildschirmfotos bereitstellen

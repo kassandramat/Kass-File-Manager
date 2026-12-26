@@ -11,13 +11,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The recycle bin of one storage device, a hidden folder in its root. Deleting something only renames it, so it is fast
- * and needs no additional space, no matter how big it is. Each deleted file or folder gets a folder of its own, whose
- * name starts with the time of the deletion:
+ * and needs no additional space, no matter how big it is. Everything that is deleted at the same time in the same folder
+ * stays together, in a folder whose name starts with the time of the deletion:
  *
- * .KassPapierkorb/1766728800000-0.info         where it came from
- * .KassPapierkorb/1766728800000-0/Letter.txt   the file or folder itself, unchanged
+ * .KassPapierkorb/1766728800000-0.info         the original folder
+ * .KassPapierkorb/1766728800000-0/Letter.txt   the files and folders themselves, unchanged
  *
- * Whatever goes wrong, a file must never get lost: the information is written before the file moves, restoring never
+ * Whatever goes wrong, a file must never get lost: the information is written before the files move, nothing ever
  * replaces another file, and something without readable information is still listed.
  *
  * Free of any Android classes, so that it can be tested on its own.
@@ -38,9 +38,9 @@ class TrashFolder(private val storageRoot: File) {
         private const val NO_MEDIA_NAME = ".nomedia"
 
         private const val INFO_SUFFIX = ".info"
-        private const val KEY_PATH = "path"
-        private const val KEY_SIZE = "size"
-        private const val MAX_ITEMS_AT_ONCE = 10_000
+        private const val KEY_FOLDER = "folder"
+        private const val KEY_SIZE_PREFIX = "size."
+        private const val MAX_GROUPS_AT_ONCE = 10_000
 
         // something might just be moving into the recycle bin if its folder is that young
         private val LEFTOVER_AGE_MS = TimeUnit.HOURS.toMillis(1)
@@ -60,37 +60,25 @@ class TrashFolder(private val storageRoot: File) {
     }
 
     /** The folder "Android" is needed by nearly all apps, moving it away would break them. */
-    fun isSystemFolder(file: File) = file.parentFile == storageRoot && file.name.equals(SYSTEM_FOLDER_NAME, ignoreCase = true)
-
-    /** Moves a file or folder into the recycle bin. If this fails, it is still at its place. */
-    fun add(file: File, now: Long): Boolean {
+    fun isSystemFolder(file: File): Boolean {
         val original = file.absoluteFile.normalize()
-        if (!isResponsibleFor(original) || isSystemFolder(original) || !original.exists()) {
-            return false
-        }
-
-        val itemFolder = createItemFolder(now) ?: return false
-        val info = getInfoFile(itemFolder.name)
-        // it could take long to find out the size of a folder, that has to wait
-        val size = if (original.isDirectory) null else original.length()
-        val isMoved = writeInfo(info, original.relativeTo(storageRoot).path, size)
-            && original.renameTo(File(itemFolder, original.name))
-        if (!isMoved) {
-            // this never deletes a folder with something in it
-            itemFolder.delete()
-            info.delete()
-        }
-        return isMoved
+        return original.parentFile == storageRoot && original.name.equals(SYSTEM_FOLDER_NAME, ignoreCase = true)
     }
 
-    /** The most recently deleted item is the first one. */
-    fun getItems(): List<TrashItem> {
-        return getItemFolders()
-            .mapNotNull { itemFolder ->
-                knownItems[itemFolder] ?: readItem(itemFolder)?.also { knownItems[itemFolder] = it }
-            }
-            .sortedByDescending { it.deletedAt }
+    /**
+     * Moves files and folders into the recycle bin.
+     *
+     * @return those that have been moved, all others are still at their place
+     */
+    fun add(files: List<File>, now: Long): List<File> {
+        return files
+            .filter { isResponsibleFor(it) && !isSystemFolder(it) && it.exists() }
+            .groupBy { it.absoluteFile.normalize().parentFile!! }
+            .flatMap { (originalFolder, group) -> moveIn(group, originalFolder, now) }
     }
+
+    /** The most recently deleted items are the first ones. */
+    fun getItems(): List<TrashItem> = getGroups().flatMap { getItems(it) }.sortedByDescending { it.deletedAt }
 
     /**
      * Moves something back to its original folder. If there is another file with the same name in the meantime, it gets a
@@ -100,41 +88,48 @@ class TrashFolder(private val storageRoot: File) {
      */
     fun restore(item: TrashItem): File? {
         if (!isInside(item) || !item.file.exists()) {
-            forget(item)
             return null
         }
 
         val fallbackFile = File(storageRoot, "$FALLBACK_FOLDER_NAME/${item.name}")
         val restoredFile = listOfNotNull(item.originalFile, fallbackFile).firstNotNullOfOrNull { moveOut(item, it) }
         if (restoredFile != null) {
-            removeItemFolder(item.id)
-        } else {
-            forget(item)
+            forget(item.file)
         }
         return restoredFile
     }
 
     /** Deletes something for good. */
-    fun delete(item: TrashItem): Boolean {
-        val isDeleted = isInside(item) && (deleteTree(item.file) || !item.file.exists())
-        if (isDeleted) {
-            removeItemFolder(item.id)
-        } else {
-            forget(item)
-        }
-        return isDeleted
-    }
+    fun delete(item: TrashItem): Boolean = isInside(item) && delete(item.file)
 
     /** Deletes everything for good that has been in the recycle bin for too long. */
     fun deleteExpired(now: Long): Int {
         removeLeftovers(now)
-        return getItemFolders()
+        return getGroups()
             .filter { now - getCreationTime(it) >= RETENTION_MS }
-            .mapNotNull { readItem(it) }
+            .flatMap { it.listFiles().orEmpty().toList() }
             .count { delete(it) }
     }
 
-    private fun createItemFolder(now: Long): File? {
+    private fun moveIn(files: List<File>, originalFolder: File, now: Long): List<File> {
+        val group = createGroup(now) ?: return emptyList()
+        val info = Properties().apply {
+            setProperty(KEY_FOLDER, originalFolder.relativeTo(storageRoot).path)
+        }
+
+        val movedFiles = if (writeInfo(group, info)) {
+            files.filter { it.moveTo(File(group, it.absoluteFile.normalize().name)) }
+        } else {
+            emptyList()
+        }
+
+        if (movedFiles.isEmpty()) {
+            removeIfEmpty(group)
+        }
+        return movedFiles
+    }
+
+    private fun createGroup(now: Long): File? {
         if (!createFolder(folder)) {
             return null
         }
@@ -148,84 +143,91 @@ class TrashFolder(private val storageRoot: File) {
             }
         }
 
-        for (number in 0 until MAX_ITEMS_AT_ONCE) {
-            val itemFolder = File(folder, "$now-$number")
+        for (number in 0 until MAX_GROUPS_AT_ONCE) {
+            val group = File(folder, "$now-$number")
             // this fails if there already is such a folder, so nobody else uses it
-            if (itemFolder.mkdir()) {
-                return itemFolder
-            } else if (!itemFolder.exists()) {
+            if (group.mkdir()) {
+                return group
+            } else if (!group.exists()) {
                 return null
             }
         }
         return null
     }
 
-    private fun writeInfo(info: File, relativePath: String, size: Long?): Boolean {
-        val properties = Properties().apply {
-            setProperty(KEY_PATH, relativePath)
-            if (size != null) {
-                setProperty(KEY_SIZE, size.toString())
-            }
-        }
-
-        // the file is complete or not there at all, even if the device turns off right now
-        val newInfo = File("${info.path}.tmp")
-        return try {
-            newInfo.outputStream().use {
-                properties.store(it, null)
-                it.fd.sync()
-            }
-            newInfo.renameTo(info)
-        } catch (_: IOException) {
-            newInfo.delete()
-            false
-        }
-    }
-
-    private fun getItemFolders(): List<File> {
+    private fun getGroups(): List<File> {
         return folder.list().orEmpty().filter { it != NO_MEDIA_NAME && !it.contains(INFO_SUFFIX) }.map { File(folder, it) }
     }
 
-    private fun readItem(itemFolder: File): TrashItem? {
-        val info = getInfoFile(itemFolder.name)
-        val properties = readInfo(info)
-        val relativePath = properties.getProperty(KEY_PATH).orEmpty()
-        val file = findFile(itemFolder, relativePath) ?: return null
-        val size = properties.getProperty(KEY_SIZE)?.toLongOrNull() ?: getSize(file).also {
-            if (relativePath.isNotEmpty()) {
-                synchronized(infoLock) {
-                    writeInfo(info, relativePath, it)
-                }
+    private fun getItems(group: File): List<TrashItem> {
+        val files = group.list().orEmpty().map { File(group, it) }
+        val newFiles = files.filterNot { knownItems.containsKey(it) }
+        if (newFiles.isNotEmpty()) {
+            readItems(group, newFiles).forEach { knownItems[it.file] = it }
+        }
+        return files.mapNotNull { knownItems[it] }
+    }
+
+    private fun readItems(group: File, files: List<File>): List<TrashItem> {
+        val info = readInfo(group)
+        val originalFolder = info.getProperty(KEY_FOLDER)
+        val knownSizes = info.size
+        val items = files.map { file ->
+            val isFolder = file.isDirectory
+            TrashItem(
+                file = file,
+                isFolder = isFolder,
+                originalFile = if (originalFolder != null) getOriginalFile("$originalFolder/${file.name}") else null,
+                deletedAt = getCreationTime(group),
+                size = if (isFolder) getFolderSize(file, info) else file.length()
+            )
+        }
+
+        if (info.size > knownSizes && originalFolder != null) {
+            synchronized(infoLock) {
+                writeInfo(group, info)
             }
         }
-
-        return TrashItem(
-            id = itemFolder.name,
-            file = file,
-            isFolder = file.isDirectory,
-            originalFile = getOriginalFile(relativePath),
-            deletedAt = getCreationTime(itemFolder),
-            size = size
-        )
+        return items
     }
 
-    private fun readInfo(info: File): Properties {
-        val properties = Properties()
+    /** Looking at each file in a big folder takes long, so remember the result. */
+    private fun getFolderSize(folder: File, info: Properties): Long {
+        val key = KEY_SIZE_PREFIX + folder.name
+        return info.getProperty(key)?.toLongOrNull() ?: getSize(folder).also { info.setProperty(key, it.toString()) }
+    }
+
+    private fun readInfo(group: File): Properties {
+        val info = Properties()
         try {
-            info.inputStream().use { properties.load(it) }
+            getInfoFile(group).inputStream().use { info.load(it) }
         } catch (_: IOException) {
-            properties.clear()
+            info.clear()
         } catch (_: IllegalArgumentException) {
             // the file is damaged
-            properties.clear()
+            info.clear()
         }
-        return properties
+        return info
     }
 
-    /** Only files that are really in the folder, damaged information could contain a name like "..". */
-    private fun findFile(itemFolder: File, relativePath: String): File? {
-        val files = itemFolder.listFiles().orEmpty()
-        return files.firstOrNull { it.name == relativePath.substringAfterLast('/') } ?: files.firstOrNull()
+    private fun writeInfo(group: File, info: Properties): Boolean {
+        // the file is complete or not there at all, even if the device turns off right now
+        val infoFile = getInfoFile(group)
+        val newInfoFile = File("${infoFile.path}.tmp")
+        val isWritten = try {
+            newInfoFile.outputStream().use {
+                info.store(it, null)
+                it.fd.sync()
+            }
+            newInfoFile.renameTo(infoFile)
+        } catch (_: IOException) {
+            false
+        }
+
+        if (!isWritten) {
+            newInfoFile.delete()
+        }
+        return isWritten
     }
 
     /** Other apps can write to the folder too, so do not trust paths that lead somewhere else. */
@@ -233,44 +235,54 @@ class TrashFolder(private val storageRoot: File) {
         return File(storageRoot, relativePath).normalize().takeIf { isResponsibleFor(it) }
     }
 
-    private fun getCreationTime(itemFolder: File): Long {
-        return itemFolder.name.substringBefore('-').toLongOrNull() ?: itemFolder.lastModified()
-    }
+    private fun getCreationTime(group: File) = group.name.substringBefore('-').toLongOrNull() ?: group.lastModified()
 
-    private fun isInside(item: TrashItem) = item.file.parentFile == File(folder, item.id)
+    private fun isInside(item: TrashItem) = item.file.parentFile?.parentFile == folder
 
     private fun moveOut(item: TrashItem, target: File): File? {
         if (!createFolder(target.parentFile)) {
             return null
         }
-        return getFreeName(target, item.isFolder).takeIf { item.file.renameTo(it) }
+        return getFreeName(target, item.isFolder).takeIf { item.file.moveTo(it) }
     }
 
-    /** Another app might have changed something, so look at it again the next time. */
-    private fun forget(item: TrashItem) {
-        knownItems.remove(File(folder, item.id))
+    /** Renaming alone would silently replace another file. */
+    private fun File.moveTo(target: File) = !target.exists() && renameTo(target)
+
+    private fun delete(file: File): Boolean {
+        val isDeleted = deleteTree(file) || !file.exists()
+        if (isDeleted) {
+            forget(file)
+        }
+        return isDeleted
     }
 
-    private fun removeItemFolder(id: String) {
-        val itemFolder = File(folder, id)
-        knownItems.remove(itemFolder)
-        // this never deletes a folder with something in it
-        if (itemFolder.delete()) {
-            getInfoFile(id).delete()
+    /** Has to be called after something is gone from the recycle bin. */
+    private fun forget(file: File) {
+        knownItems.remove(file)
+        removeIfEmpty(file.parentFile!!)
+    }
+
+    private fun removeIfEmpty(group: File) {
+        // this never deletes a folder with something in it, but it would delete a file from another app
+        if (group.isDirectory && group.delete()) {
+            getInfoFile(group).delete()
         }
     }
 
     /** If the app was stopped at the wrong moment, an empty folder or its information can be left. */
     private fun removeLeftovers(now: Long) {
-        val files = folder.listFiles().orEmpty()
-        files.filter { it.isDirectory && now - getCreationTime(it) > LEFTOVER_AGE_MS && it.list()?.isEmpty() == true }
-            .forEach { removeItemFolder(it.name) }
-        files.filter { it.isFile && it.name.contains(INFO_SUFFIX) && now - it.lastModified() > LEFTOVER_AGE_MS }
-            .filter { !File(folder, it.name.substringBefore(INFO_SUFFIX)).exists() }
+        getGroups()
+            .filter { now - getCreationTime(it) > LEFTOVER_AGE_MS }
+            .forEach { removeIfEmpty(it) }
+        folder.list().orEmpty()
+            .filter { it.contains(INFO_SUFFIX) && !File(folder, it.substringBefore(INFO_SUFFIX)).exists() }
+            .map { File(folder, it) }
+            .filter { it.isFile && now - it.lastModified() > LEFTOVER_AGE_MS }
             .forEach { it.delete() }
     }
 
-    private fun getInfoFile(id: String) = File(folder, "$id$INFO_SUFFIX")
+    private fun getInfoFile(group: File) = File("${group.path}$INFO_SUFFIX")
 
     /** The second check is for the case that someone else creates the folder at the same time. */
     private fun createFolder(file: File?) = file != null && (file.isDirectory || file.mkdirs() || file.isDirectory)

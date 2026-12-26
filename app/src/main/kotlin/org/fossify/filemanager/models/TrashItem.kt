@@ -10,7 +10,6 @@ import java.io.File
  * @param size in case of a folder with everything in it
  */
 data class TrashItem(
-    val id: String,
     val file: File,
     val isFolder: Boolean,
     val originalFile: File?,

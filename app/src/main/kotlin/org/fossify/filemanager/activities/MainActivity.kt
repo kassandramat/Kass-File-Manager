@@ -140,6 +140,7 @@ class MainActivity : SimpleActivity() {
             checkInvalidFavorites()
             ensureBackgroundThread {
                 TrashHelper(this).deleteExpired()
+                runOnUiThread { sidePanel?.refresh() }
             }
         }
     }

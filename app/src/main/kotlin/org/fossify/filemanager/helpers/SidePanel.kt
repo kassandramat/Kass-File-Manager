@@ -93,7 +93,6 @@ class SidePanel(
         override fun run() {
             if (isShown()) {
                 locationsLoader.startIfIdle()
-                trashLoader.startIfIdle()
             }
             list.postDelayed(this, REFRESH_INTERVAL_MS)
         }
@@ -300,6 +299,11 @@ class SidePanel(
         newLocations.firstOrNull { it.type == StorageType.SD_CARD }?.let { config.sdCardPath = it.path }
 
         val removedLocations = locations.filter { old -> newLocations.none { it.path == old.path } }
+        if (removedLocations.isNotEmpty() || newLocations.size != locations.size) {
+            // each SD card has a recycle bin of its own
+            trashLoader.start()
+        }
+
         locations = newLocations
         subfolders = newSubfolders
         showItems()

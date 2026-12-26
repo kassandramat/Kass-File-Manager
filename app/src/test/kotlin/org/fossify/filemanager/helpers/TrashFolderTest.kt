@@ -36,16 +36,20 @@ class TrashFolderTest {
         writeText(text)
     }
 
+    private fun add(file: File, now: Long) = trash.add(listOf(file), now) == listOf(file)
+
     /** All files outside of the recycle bin with their content. */
     private fun files() = root.walkTopDown().onEnter { it != bin }.filter { it.isFile }
         .associate { it.relativeTo(root).path to it.readText() }
+
+    private fun binContent() = bin.list()!!.toSet()
 
     @Test
     fun `deleting and restoring a file keeps everything`() {
         val letter = file("Download/Brief.txt", "Hallo")
         letter.setLastModified(1_600_000_000_000L)
 
-        assertTrue(trash.add(letter, now))
+        assertTrue(add(letter, now))
         assertFalse(letter.exists())
         val item = trash.getItems().single()
         assertEquals("Brief.txt", item.name)
@@ -57,7 +61,7 @@ class TrashFolderTest {
         assertEquals("Hallo", letter.readText())
         assertEquals(1_600_000_000_000L, letter.lastModified())
         assertTrue(trash.getItems().isEmpty())
-        assertEquals(listOf(".nomedia"), bin.list()!!.toList())
+        assertEquals(setOf(".nomedia"), binContent())
     }
 
     @Test
@@ -67,7 +71,7 @@ class TrashFolderTest {
         File(root, "Fotos/Urlaub/leer").mkdirs()
         val before = files()
 
-        assertTrue(trash.add(File(root, "Fotos/Urlaub"), now))
+        assertTrue(add(File(root, "Fotos/Urlaub"), now))
         assertTrue(files().isEmpty())
         val item = trash.getItems().single()
         assertEquals(8L, item.size)
@@ -79,9 +83,47 @@ class TrashFolderTest {
     }
 
     @Test
+    fun `several files at once`() {
+        val selected = listOf("Fotos/1.jpg", "Fotos/2.jpg", "Fotos/Ordner/3.jpg", "Musik/1.jpg", "oben.txt").map { file(it) }
+        file("Fotos/bleibt.jpg")
+        assertEquals(selected.toSet(), trash.add(selected, now).toSet())
+        assertEquals(setOf("Fotos/bleibt.jpg"), files().keys)
+        assertEquals("one folder for each original one", 4 * 2 + 1, bin.list()!!.size)
+        assertEquals(selected.toSet(), trash.getItems().map { it.originalFile }.toSet())
+
+        // the others keep their information if one of them is restored or deleted
+        fun item(path: String) = trash.getItems().single { it.originalFile == File(root, path) }
+        assertNotNull(trash.restore(item("Fotos/1.jpg")))
+        assertTrue(trash.delete(item("Musik/1.jpg")))
+        assertEquals(setOf("2.jpg", "3.jpg", "oben.txt"), trash.getItems().map { it.name }.toSet())
+        trash.getItems().forEach { assertEquals(it.originalFile, trash.restore(it)) }
+        assertEquals(setOf("Fotos/1.jpg", "Fotos/2.jpg", "Fotos/Ordner/3.jpg", "Fotos/bleibt.jpg", "oben.txt"), files().keys)
+        assertTrue(files().all { (path, text) -> path == text })
+        assertEquals(setOf(".nomedia"), binContent())
+    }
+
+    @Test
+    fun `a selection with things that depend on each other`() {
+        val folder = file("A/B/Brief.txt").parentFile!!
+        val letter = File(folder, "Brief.txt")
+        val missing = File(root, "A/gibt es nicht")
+
+        // the folder goes first and takes the letter with it
+        assertEquals(listOf(folder), trash.add(listOf(folder, letter, folder, missing), now))
+        assertEquals("B", trash.getItems().single().name)
+        assertNotNull(trash.restore(trash.getItems().single()))
+        assertEquals(mapOf("A/B/Brief.txt" to "A/B/Brief.txt"), files())
+
+        assertEquals(setOf(folder, letter), trash.add(listOf(letter, folder), now + 1).toSet())
+        assertEquals(setOf("B", "Brief.txt"), trash.getItems().map { it.name }.toSet())
+        trash.getItems().sortedBy { it.isFolder }.forEach { assertNotNull(trash.restore(it)) }
+        assertEquals(listOf("A/B/Brief.txt"), files().values.toList())
+    }
+
+    @Test
     fun `restoring never replaces another file`() {
         for (number in 0..2) {
-            trash.add(file("Brief.txt", "alt $number"), now + number)
+            add(file("Brief.txt", "alt $number"), now + number)
         }
         file("Brief.txt", "neu")
         file("Brief (2).txt", "fremd")
@@ -101,7 +143,7 @@ class TrashFolderTest {
     @Test
     fun `a restored folder is not mixed with another one`() {
         file("Fotos/v1.2/alt.jpg")
-        trash.add(File(root, "Fotos/v1.2"), now)
+        add(File(root, "Fotos/v1.2"), now)
         file("Fotos/v1.2/neu.jpg")
 
         assertEquals("v1.2 (1)", trash.restore(trash.getItems().single())!!.name)
@@ -111,7 +153,7 @@ class TrashFolderTest {
     @Test
     fun `the original folder is created again`() {
         val letter = file("A/B/C/Brief.txt")
-        trash.add(letter, now)
+        add(letter, now)
         File(root, "A").deleteRecursively()
 
         assertEquals(letter, trash.restore(trash.getItems().single()))
@@ -120,7 +162,7 @@ class TrashFolderTest {
 
     @Test
     fun `a file in the way of the original folder leads to the fallback folder`() {
-        trash.add(file("A/Brief.txt", "Hallo"), now)
+        add(file("A/Brief.txt", "Hallo"), now)
         File(root, "A").delete()
         file("A", "eine Datei namens A")
 
@@ -132,23 +174,25 @@ class TrashFolderTest {
     fun `unusual names survive`() {
         val names = listOf(
             "Ärger & Spaß #1.txt", ".versteckt", "ohne Endung", "Punkt.", "a=b:c!.txt", "日本語 😀.jpg", " Leerzeichen ",
-            "Zeile\nzwei.txt", "back\\slash.txt", "1766728800000-0.info", ".nomedia", "x".repeat(250)
+            "Zeile\nzwei.txt", "back\\slash.txt", "1766728800000-0.info", ".nomedia", "!", "#", "x".repeat(250)
         )
-        names.forEachIndexed { index, name -> file("Ordner/$name", "Inhalt $index") }
+        names.forEachIndexed { index, name -> file("Ordner = #1/$name", "Inhalt $index") }
+        names.dropLast(1).forEachIndexed { index, name -> file("Ordner in $name/x/Datei", "In Ordner $index") }
         val before = files()
-        assertEquals(names.size, before.size)
+        assertEquals(names.size * 2 - 1, before.size)
+        val selected = root.listFiles()!!.filter { it.name.startsWith("Ordner in ") } + File(root, "Ordner = #1").listFiles()!!
 
-        names.forEach { assertTrue(it, trash.add(File(root, "Ordner/$it"), now)) }
+        assertEquals(selected.toSet(), trash.add(selected, now).toSet())
         assertTrue(files().isEmpty())
-        assertEquals(names.toSet(), trash.getItems().map { it.name }.toSet())
-        trash.getItems().forEach { assertNotNull(it.name, trash.restore(it)) }
+        assertEquals(selected.map { it.name }.toSet(), trash.getItems().map { it.name }.toSet())
+        trash.getItems().forEach { assertEquals(it.name, it.originalFile, trash.restore(it)) }
         assertEquals(before, files())
     }
 
     @Test
     fun `a name that would become too long leads to the fallback folder`() {
         val name = "x".repeat(255)
-        trash.add(file(name, "alt"), now)
+        add(file(name, "alt"), now)
         file(name, "neu")
 
         assertEquals(File(root, "Wiederhergestellt/$name"), trash.restore(trash.getItems().single()))
@@ -157,8 +201,8 @@ class TrashFolderTest {
 
     @Test
     fun `changes by other apps`() {
-        trash.add(file("Brief.txt"), now)
-        trash.add(file("Foto.jpg"), now + 1)
+        add(file("Brief.txt"), now)
+        add(file("Foto.jpg"), now + 1)
         val (photo, letter) = trash.getItems()
         assertTrue(photo.file.delete())
         assertTrue(letter.file.delete())
@@ -167,27 +211,63 @@ class TrashFolderTest {
         assertTrue(trash.delete(letter))
         assertTrue(trash.getItems().isEmpty())
         assertFalse("nothing to restore, no new folder", File(root, "Wiederhergestellt").exists())
-        assertEquals(0, trash.deleteExpired(now + 2 * day))
-        assertEquals(listOf(".nomedia"), bin.list()!!.filter { it != "${now + 1}-0.info" })
+        trash.deleteExpired(now + 2 * day)
+        assertEquals(setOf(".nomedia"), binContent())
+    }
+
+    @Test
+    fun `files of other apps in the folder are left alone`() {
+        add(file("Brief.txt"), now)
+        val stranger = File(bin, "fremd.txt").apply { writeText("wichtig") }
+        val strangerInFolder = File(bin, "Ordner").apply { mkdir() }.let { File(it, "auch fremd.txt") }
+        strangerInFolder.writeText("auch wichtig")
+        listOf(stranger, strangerInFolder.parentFile!!).forEach { it.setLastModified(now - 2 * day) }
+
+        assertEquals(0, trash.deleteExpired(now))
+        assertEquals("wichtig", stranger.readText())
+        assertEquals("auch wichtig", strangerInFolder.readText())
+        assertEquals(listOf("Brief.txt", "auch fremd.txt"), trash.getItems().map { it.name })
+        assertEquals("Wiederhergestellt", trash.restore(trash.getItems().last())!!.parentFile!!.name)
     }
 
     @Test
     fun `thousands of files`() {
         repeat(2000) { file("Kamera/$it.jpg") }
-        File(root, "Kamera").listFiles()!!.forEach { assertTrue(trash.add(it, now)) }
-        assertEquals(2000, trash.getItems().size)
+        repeat(100) { file("Kamera/Ordner $it/1.jpg") }
+        val selected = File(root, "Kamera").listFiles()!!.toList()
+        assertEquals(2100, trash.add(selected, now).size)
+        assertEquals("a single folder and its information", 3, bin.list()!!.size)
+        assertEquals(2100, trash.getItems().size)
         val start = System.nanoTime()
         repeat(20) { trash.getItems() }
-        println("20 x Papierkorb mit 2000 Dateien: ${(System.nanoTime() - start) / 1_000_000} ms")
-        assertEquals(2000, trash.deleteExpired(now + 30 * day))
-        assertEquals(listOf(".nomedia"), bin.list()!!.toList())
+        println("20 x Papierkorb mit 2100 Einträgen: ${(System.nanoTime() - start) / 1_000_000} ms")
+        assertEquals(2100, trash.deleteExpired(now + 30 * day))
+        assertEquals(setOf(".nomedia"), binContent())
+    }
+
+    @Test
+    fun `the size of a folder is only calculated once`() {
+        file("Ordner/a.txt", "12345")
+        file("Datei.txt", "123")
+        trash.add(listOf(File(root, "Ordner"), File(root, "Datei.txt")), now)
+        assertEquals(mapOf("Ordner" to 5L, "Datei.txt" to 3L), trash.getItems().associate { it.name to it.size })
+
+        // nothing is known about a storage device with another path, like after the app was started again
+        val info = File(bin, "$now-0.info")
+        assertTrue(info.readText().contains("size.Ordner=5"))
+        info.writeText(info.readText().replace("size.Ordner=5", "size.Ordner=99"))
+        val newRoot = File(temporaryFolder.root, "storage2")
+        assertTrue(root.renameTo(newRoot))
+        val items = TrashFolder(newRoot).getItems()
+        assertEquals(mapOf("Ordner" to 99L, "Datei.txt" to 3L), items.associate { it.name to it.size })
+        assertEquals(File(newRoot, "Ordner"), items.single { it.isFolder }.originalFile)
     }
 
     @Test
     fun `items without readable information are still listed`() {
-        trash.add(file("Download/Brief.txt", "Hallo"), now)
-        trash.add(file("Download/Foto.jpg", "Bild"), now + 1)
-        File(bin, "$now-0.info").writeText("path=\\u00zz")
+        add(file("Download/Brief.txt", "Hallo"), now)
+        add(file("Download/Foto.jpg", "Bild"), now + 1)
+        File(bin, "$now-0.info").writeText("folder=\\u00zz")
         File(bin, "${now + 1}-0.info").delete()
 
         val items = trash.getItems()
@@ -202,10 +282,10 @@ class TrashFolderTest {
     @Test
     fun `manipulated information does not lead out of the storage`() {
         val outside = temporaryFolder.newFolder("outside")
-        val paths = listOf("../outside/x.txt", "/../../outside/x.txt", "", ".", "..", "a/..", ".KassPapierkorb/x")
-        paths.forEachIndexed { number, path ->
-            trash.add(file("Brief$number.txt"), now + number)
-            File(bin, "${now + number}-0.info").writeText("path=$path")
+        val folders = listOf("../outside", "/../../outside", "a/../../outside", ".KassPapierkorb", ".KassPapierkorb/x", "..")
+        folders.forEachIndexed { number, folder ->
+            add(file("Brief$number.txt"), now + number)
+            File(bin, "${now + number}-0.info").writeText("folder=$folder")
         }
 
         trash.getItems().forEach { item ->
@@ -213,48 +293,44 @@ class TrashFolderTest {
             assertTrue(trash.restore(item)!!.startsWith(File(root, "Wiederhergestellt")))
         }
         assertTrue(outside.list()!!.isEmpty())
-        assertEquals(paths.size, files().size)
+        assertEquals(folders.size, files().size)
     }
 
     @Test
-    fun `manipulated information does not delete other items`() {
-        trash.add(file("wichtig.txt"), now)
-        for ((number, path) in listOf(".", "..", "../..", "a/..").withIndex()) {
-            trash.add(file("weg$number.txt"), now + 1 + number)
-            File(bin, "${now + 1 + number}-0.info").writeText("path=$path")
+    fun `manipulated items are not touched`() {
+        val outside = temporaryFolder.newFile("fremd.txt")
+        add(file("Brief.txt"), now)
+        val item = trash.getItems().single()
+        listOf(outside, root, bin, item.file.parentFile!!, File(item.file, "x")).forEach {
+            assertFalse(it.path, trash.delete(item.copy(file = it)))
+            assertNull(it.path, trash.restore(item.copy(file = it)))
         }
-
-        trash.getItems().filter { it.name.startsWith("weg") }.forEach { assertTrue(trash.delete(it)) }
-        assertEquals("wichtig.txt", trash.getItems().single().file.readText())
-        assertEquals(setOf(".nomedia", "$now-0", "$now-0.info"), bin.list()!!.toSet())
+        assertTrue(outside.exists())
+        assertEquals(listOf(item), trash.getItems())
     }
 
     @Test
     fun `only items older than 30 days expire`() {
-        trash.add(file("alt.txt"), now - 30 * day)
-        trash.add(file("neu.txt"), now - 30 * day + 1)
-        trash.add(file("Zukunft.txt"), now + 400 * day)
+        trash.add(listOf(file("alt.txt"), file("auch alt.txt"), file("a/Ordner/alt.txt").parentFile!!), now - 30 * day)
+        add(file("neu.txt"), now - 30 * day + 1)
+        add(file("Zukunft.txt"), now + 400 * day)
 
-        assertEquals(1, trash.deleteExpired(now))
+        assertEquals(3, trash.deleteExpired(now))
         assertEquals(listOf("Zukunft.txt", "neu.txt"), trash.getItems().map { it.name })
-        assertFalse(File(bin, "${now - 30 * day}-0").exists())
-        assertFalse(File(bin, "${now - 30 * day}-0.info").exists())
+        assertTrue(binContent().none { it.startsWith("${now - 30 * day}-") })
     }
 
     @Test
     fun `leftovers disappear, but not while something might be moving`() {
-        trash.add(file("Brief.txt"), now)
+        add(file("Brief.txt"), now)
         File(bin, "${now - day}-7").mkdir()
-        File(bin, "${now - day}-7.info").writeText("path=x")
+        File(bin, "${now - day}-7.info").writeText("folder=x")
         File(bin, "${now - 1000}-3").mkdir()
-        File(bin, "${now - day}-9.info").apply { writeText("path=y"); setLastModified(now - day) }
-        File(bin, "${now - day}-9.info.tmp").apply { writeText("path=y"); setLastModified(now - day) }
+        File(bin, "${now - day}-9.info").apply { writeText("folder=y"); setLastModified(now - day) }
+        File(bin, "${now - day}-9.info.tmp").apply { writeText("folder=y"); setLastModified(now - day) }
 
         assertEquals(0, trash.deleteExpired(now))
-        assertEquals(
-            setOf(".nomedia", "$now-0", "$now-0.info", "${now - 1000}-3"),
-            bin.list()!!.toSet()
-        )
+        assertEquals(setOf(".nomedia", "$now-0", "$now-0.info", "${now - 1000}-3"), binContent())
         assertEquals(1, trash.getItems().size)
     }
 
@@ -262,12 +338,13 @@ class TrashFolderTest {
     fun `deleting for good removes only that item`() {
         file("Ordner/a.txt")
         file("Ordner/Unterordner/b.txt")
-        trash.add(File(root, "Ordner"), now)
-        trash.add(file("bleibt.txt"), now + 1)
+        trash.add(listOf(File(root, "Ordner"), file("bleibt auch.txt")), now)
+        add(file("bleibt.txt"), now + 1)
 
+        assertTrue(trash.delete(trash.getItems().single { it.isFolder }))
+        assertEquals(listOf("bleibt.txt", "bleibt auch.txt"), trash.getItems().map { it.name })
         assertTrue(trash.delete(trash.getItems().last()))
-        assertEquals(listOf("bleibt.txt"), trash.getItems().map { it.name })
-        assertEquals(setOf(".nomedia", "${now + 1}-0", "${now + 1}-0.info"), bin.list()!!.toSet())
+        assertEquals(setOf(".nomedia", "${now + 1}-0", "${now + 1}-0.info"), binContent())
     }
 
     @Test
@@ -276,30 +353,33 @@ class TrashFolderTest {
         File(outside, "wichtig.txt").writeText("bleibt")
         File(root, "Ordner").mkdir()
         Files.createSymbolicLink(File(root, "Ordner/Link").toPath(), outside.toPath())
+        Files.createSymbolicLink(File(root, "Link").toPath(), outside.toPath())
 
-        trash.add(File(root, "Ordner"), now)
-        assertTrue(trash.delete(trash.getItems().single()))
+        trash.add(listOf(File(root, "Ordner"), File(root, "Link")), now)
+        assertEquals(2, trash.getItems().size)
+        trash.getItems().forEach { assertTrue(trash.delete(it)) }
         assertEquals("bleibt", File(outside, "wichtig.txt").readText())
+        assertFalse(File(root, "Link").exists())
     }
 
     @Test
     fun `some things cannot be deleted this way`() {
         val outside = temporaryFolder.newFile("fremd.txt")
-        trash.add(file("Brief.txt"), now)
+        add(file("Brief.txt"), now)
         file("Android/data/app/x.txt")
         file("Android/media/chat/y.jpg")
 
-        assertFalse("apps would lose their files", trash.add(File(root, "Android"), now))
-        assertTrue(trash.add(File(root, "Android/media/chat/y.jpg"), now + 1))
+        assertFalse("apps would lose their files", add(File(root, "Android"), now))
+        assertTrue(add(File(root, "Android/media/chat/y.jpg"), now + 1))
         assertTrue(trash.delete(trash.getItems().first()))
         assertEquals("Android/data/app/x.txt", files().keys.single())
 
-        assertFalse(trash.add(outside, now))
-        assertFalse(trash.add(root, now))
-        assertFalse(trash.add(bin, now))
-        assertFalse(trash.add(trash.getItems().single().file, now))
-        assertFalse(trash.add(File(root, "gibt es nicht"), now))
-        assertFalse(trash.add(File(root, "../fremd.txt"), now))
+        val others = listOf(outside, root, bin, trash.getItems().single().file, File(root, "gibt es nicht"), File(root, "../fremd.txt"))
+        assertTrue(trash.add(others, now).isEmpty())
+        assertTrue(outside.exists())
+        assertEquals(1, trash.getItems().size)
+        assertEquals(setOf(".nomedia", "$now-0", "$now-0.info"), binContent())
+
         listOf(outside, root, bin, File(bin, "x/y"), File(root, "../fremd.txt"), File("${root.path}2/x"), File("/")).forEach {
             assertFalse(it.path, trash.isResponsibleFor(it))
         }
@@ -307,22 +387,22 @@ class TrashFolderTest {
             assertTrue(it.path, trash.isResponsibleFor(it))
         }
         assertTrue(trash.isSystemFolder(File(root, "android")))
+        assertTrue(trash.isSystemFolder(File(root, "x/../Android/")))
         assertFalse(trash.isSystemFolder(File(root, "Android/media")))
         assertFalse(trash.isSystemFolder(File(root, "Musik/Android")))
-        assertTrue(outside.exists())
-        assertEquals(1, trash.getItems().size)
-        assertEquals(setOf(".nomedia", "$now-0", "$now-0.info"), bin.list()!!.toSet())
     }
 
     @Test
     fun `items of another storage are left alone`() {
         val other = TrashFolder(temporaryFolder.newFolder("card"))
-        trash.add(file("Brief.txt"), now)
+        add(file("Brief.txt"), now)
         val item = trash.getItems().single()
 
         assertFalse(other.delete(item))
         assertNull(other.restore(item))
+        assertTrue(other.add(listOf(file("Foto.jpg")), now).isEmpty())
         assertTrue(item.file.exists())
+        assertEquals(setOf("Foto.jpg"), files().keys)
     }
 
     @Test
@@ -330,19 +410,21 @@ class TrashFolderTest {
         val letter = file("Brief.txt", "Hallo")
         bin.writeText("eine Datei statt eines Ordners")
 
-        assertFalse(trash.add(letter, now))
+        assertFalse(add(letter, now))
         assertEquals("Hallo", letter.readText())
         assertTrue(trash.getItems().isEmpty())
         assertEquals(0, trash.deleteExpired(now))
+        assertEquals("eine Datei statt eines Ordners", bin.readText())
     }
 
     @Test
     fun `many threads at once`() {
         val threads = (0 until 8).map { thread ->
-            Thread { repeat(50) { trash.add(file("Ordner $thread/Datei $it.txt"), now) } }
+            Thread { repeat(50) { add(file("Ordner $thread/Datei $it.txt"), now) } }
         }
-        threads.forEach { it.start() }
-        threads.forEach { it.join() }
+        val reader = Thread { repeat(50) { trash.getItems() } }
+        (threads + reader).forEach { it.start() }
+        (threads + reader).forEach { it.join() }
 
         assertTrue(files().isEmpty())
         assertEquals(400, trash.getItems().size)
@@ -354,30 +436,38 @@ class TrashFolderTest {
     @Test
     fun `random operations never lose a file`() {
         val random = Random(42)
-        val expected = HashMap<String, Int>()
+        val expected = HashSet<String>()
         var time = now
-        repeat(3000) { step ->
+        repeat(4000) { step ->
             time += random.nextLong(0, 3)
-            when (random.nextInt(4)) {
-                0 -> {
+            when (random.nextInt(5)) {
+                0, 1 -> {
                     val folder = "abc".random(random).toString().let { if (random.nextBoolean()) it else "$it/d" }
                     val target = File(root, "$folder/${"xyz".random(random)}.txt")
                     if (!target.exists()) {
                         file(target.relativeTo(root).path, "Inhalt $step")
-                        expected["Inhalt $step"] = step
+                        expected.add("Inhalt $step")
                     }
                 }
 
-                1, 2 -> root.walkTopDown().onEnter { it != bin }.filter { it != root && it != bin }.toList()
-                    .randomOrNull(random)?.let { assertTrue(trash.add(it, time)) }
+                2, 3 -> {
+                    val selected = root.walkTopDown().onEnter { it != bin }.filter { it != root && it != bin }.toList()
+                        .shuffled(random).take(random.nextInt(1, 5))
+                    val moved = trash.add(selected, time)
+                    assertTrue(moved.isNotEmpty() || selected.isEmpty())
+                    assertTrue(selected.none { it.exists() })
+                }
 
-                else -> trash.getItems().randomOrNull(random)?.let { assertNotNull(trash.restore(it)) }
+                else -> trash.getItems().shuffled(random).take(random.nextInt(1, 5)).forEach {
+                    assertNotNull(trash.restore(it))
+                }
             }
         }
 
         val contents = root.walkTopDown().filter { it.isFile && it.readText().startsWith("Inhalt") }.map { it.readText() }.toList()
-        assertEquals(expected.keys.sorted(), contents.sorted())
+        assertEquals(expected.sorted(), contents.sorted())
         trash.getItems().forEach { assertNotNull(trash.restore(it)) }
-        assertEquals(expected.keys.sorted(), files().values.sorted())
+        assertEquals(expected.sorted(), files().values.sorted())
+        assertEquals(setOf(".nomedia"), binContent())
     }
 }
