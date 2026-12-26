@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bedient die App auf einem simulierten Gerät wie ein Mensch und prüft, ob die Seitenleiste tut, was sie soll.
+"""Bedient die App auf einem simulierten Gerät wie ein Mensch und prüft, ob Leiste und Papierkorb tun, was sie sollen.
 
 Bildschirmfotos landen in testbilder/. Mit der Umgebungsvariable BILDER_IM_PROTOKOLL=1 stehen sie zusätzlich als Text
 im Protokoll, weil sich die Artifacts von GitHub nicht von überall herunterladen lassen.
@@ -15,6 +15,8 @@ import xml.etree.ElementTree as ET
 
 APP = "io.github.kassandramat.filemanager"
 KNOPF = "Seitenleiste ein- oder ausblenden"
+PAPIERKORB = ".KassPapierkorb"
+TAG_MS = 24 * 60 * 60 * 1000
 fehler = []
 
 
@@ -130,18 +132,56 @@ def foto(name):
 
 
 def seitenleiste(elemente=None):
-    """Titel und Untertitel der Einträge, dazu der markierte Eintrag."""
+    """Titel und Untertitel der Einträge, dazu die Namen der markierten Einträge und Ordner."""
     elemente = elemente if elemente is not None else bildschirm()
-    titel = [e for e in elemente if e.kennung == "side_panel_entry_title"]
     zeilen = {}
-    for element in titel:
-        zusatz = [e for e in elemente if e.kennung == "side_panel_entry_subtitle" and 0 <= e.oben - element.oben < 120]
-        zeilen[element.text] = zusatz[0].text if zusatz else ""
+    for element in elemente:
+        if element.kennung == "side_panel_entry_title":
+            zusatz = [e for e in elemente if e.kennung == "side_panel_entry_subtitle" and 0 <= e.oben - element.oben < 120]
+            zeilen[element.text] = zusatz[0].text if zusatz else ""
     markiert = [
-        t.text for t in titel for e in elemente
-        if e.kennung == "side_panel_entry" and e.ausgewaehlt and e.oben <= t.oben <= e.unten
+        titel.text for zeile in elemente for titel in elemente
+        if zeile.kennung in ("side_panel_entry", "side_panel_folder") and zeile.ausgewaehlt
+        and titel.kennung == f"{zeile.kennung}_title" and zeile.oben <= titel.oben <= zeile.unten
     ]
     return zeilen, markiert
+
+
+def baum(elemente=None):
+    """Die Ordner unter den Speicherorten von oben nach unten, jeweils mit ihrem Abstand zum Rand."""
+    elemente = elemente if elemente is not None else bildschirm()
+    return {e.text: e.links for e in elemente if e.kennung == "side_panel_folder_title"}
+
+
+def warte_bis(bedingung, sekunden=12):
+    ende = time.time() + sekunden
+    while True:
+        ergebnis = bedingung()
+        if ergebnis or time.time() > ende:
+            return ergebnis
+        time.sleep(0.7)
+
+
+def rolle_leiste(nach_unten):
+    liste = finde(kennung="side_panel_list")
+    x, viertel = (liste.links + liste.rechts) // 2, (liste.unten - liste.oben) // 4
+    anfang, ende = liste.unten - viertel, liste.oben + viertel
+    if not nach_unten:
+        anfang, ende = ende, anfang
+    shell(f"input swipe {x} {anfang} {x} {ende} 500")
+    time.sleep(0.8)
+
+
+def tippe_leiste(**merkmale):
+    """Tippt auf etwas in der Leiste und rollt sie dafür, wenn es nötig ist."""
+    if not finde(**merkmale):
+        for _ in range(3):
+            rolle_leiste(nach_unten=False)
+        for _ in range(6):
+            if finde(**merkmale):
+                break
+            rolle_leiste(nach_unten=True)
+    tippe(**merkmale)
 
 
 def pfad():
@@ -294,6 +334,35 @@ def kopiere_nach(speicher, ordner, bilder=False):
     time.sleep(4)
 
 
+def loesche(*namen, papierkorb=True, ueberspringen=False, bild=None):
+    """Löscht Dateien im offenen Ordner und prüft, ob die Nachfrage zum Speicherort passt."""
+    for nummer, name in enumerate(namen):
+        tippe(text=name, kennung="item_name", lang=nummer == 0)
+    tippe(beschreibung="Löschen")
+    frage = warte_auf(kennung="delete_question")
+    haken = finde(kennung="delete_skip_trash")
+    if papierkorb:
+        pruefe(f"Löschen von {namen[0]}: Nachfrage nennt den Papierkorb",
+               "in den Papierkorb verschoben" in frage.text and haken and not finde(kennung="delete_warning"), bildschirm())
+    else:
+        pruefe(f"Löschen von {namen[0]}: Warnung, dass es endgültig ist",
+               "gelöscht werden" in frage.text and not haken and finde(enthaelt="keinen Papierkorb"), bildschirm())
+    if ueberspringen:
+        haken.tippen()
+        pruefe("Haken bei „Papierkorb überspringen“ zeigt die Warnung",
+               finde(enthaelt="nicht rückgängig") and "gelöscht werden" in finde(kennung="delete_question").text, bildschirm())
+    if bild:
+        foto(bild)
+    tippe(text="Ja")
+    time.sleep(3)
+
+
+def im_papierkorb(speicher="/sdcard"):
+    """Namen der Dateien und Ordner im Papierkorb eines Speichers, das zuletzt Gelöschte am Ende."""
+    ausgabe = shell(f"cd '{speicher}/{PAPIERKORB}' 2>/dev/null && for o in $(ls -d *-*/); do ls -A $o; done", pruefen=False)
+    return ausgabe.splitlines()
+
+
 def teste_dateien(karte):
     print("\n=== Kopieren und Löschen")
     starte_app()
@@ -308,12 +377,273 @@ def teste_dateien(karte):
     tippe(text="SD-Karte", kennung="side_panel_entry_title")
     tippe(text="Belege", kennung="item_name")
     warte_auf_pfad("SD-Karte > Belege")
-    tippe(text="Brief.txt", kennung="item_name", lang=True)
-    tippe(beschreibung="Löschen")
-    foto("07-loeschen")
-    tippe(text="Ja")
-    time.sleep(3)
+    loesche("Brief.txt")
     pruefe("Datei auf der SD-Karte ist gelöscht", not existiert(f"{karte}/Belege/Brief.txt"))
+    pruefe("Sie liegt im Papierkorb der SD-Karte", im_papierkorb(karte) == ["Brief.txt"], im_papierkorb(karte))
+
+
+def teste_baum(karte):
+    print("\n=== Ordnerbaum")
+    shell(f"mkdir -p /sdcard/.versteckt /sdcard/Documents/Rechnungen/2026 {karte}/Alben/Jazz")
+    starte_app()
+    tippe_leiste(text="Interner Speicher", kennung="side_panel_entry_title")
+    warte_auf_pfad("Intern")
+    pruefe("Am Anfang sind keine Ordner aufgeklappt", not baum(), baum())
+
+    tippe(beschreibung="Ordner in Interner Speicher anzeigen")
+    ordner = warte_bis(baum)
+    print("Ordner:", ordner)
+    foto("30-baum-speicher")
+    pruefe("Pfeil zeigt die Ordner", {"Documents", "Download", "Music"} <= set(ordner), ordner)
+    pruefe("Ordner sind alphabetisch sortiert", list(ordner) == sorted(ordner, key=str.lower), ordner)
+    pruefe("Versteckte Ordner und der Papierkorb fehlen", not [name for name in ordner if name.startswith(".")], ordner)
+    pruefe("Aufklappen wechselt nicht den Ordner", pfad() == "Intern", pfad())
+    pruefe("Kein Pfeil bei einem Ordner ohne Unterordner", not finde(beschreibung="Ordner in Music anzeigen"))
+
+    tippe(beschreibung="Ordner in Documents anzeigen")
+    ordner = warte_bis(lambda: "Rechnungen" in baum() and baum())
+    pruefe("Unterordner erscheinen eingerückt", ordner and ordner["Rechnungen"] > ordner["Documents"], baum())
+    tippe(beschreibung="Ordner in Rechnungen anzeigen")
+    warte_bis(lambda: "2026" in baum())
+    tippe(text="Rechnungen", kennung="side_panel_folder_title")
+    pruefe("Tippen öffnet den Ordner", warte_auf_pfad("Intern > Documents > Rechnungen").endswith("Rechnungen"), pfad())
+    pruefe("Der offene Ordner ist markiert", seitenleiste()[1] == ["Rechnungen"], seitenleiste()[1])
+    foto("31-baum-unterordner")
+    tippe(text="2026", kennung="item_name")
+    pruefe("Markierung folgt der Dateiliste", warte_bis(lambda: seitenleiste()[1] == ["2026"]), seitenleiste()[1])
+
+    tippe(beschreibung="Ordner in Documents ausblenden")
+    pruefe("Zuklappen blendet die Unterordner aus", not {"Rechnungen", "2026"} & set(baum()), baum())
+    pruefe("Danach ist der übergeordnete Ordner markiert", seitenleiste()[1] == ["Documents"], seitenleiste()[1])
+    tippe(beschreibung="Ordner in Documents anzeigen")
+    warte_bis(lambda: "Rechnungen" in baum())
+    pruefe("Tiefere Ordner sind wieder zugeklappt", "2026" not in baum(), baum())
+
+    shell("mkdir -p /sdcard/Documents/Verträge")
+    pruefe("Neue Ordner anderer Apps erscheinen von selbst", warte_bis(lambda: "Verträge" in baum(), 15), baum())
+    shell("rmdir /sdcard/Documents/Verträge")
+    pruefe("Gelöschte Ordner verschwinden von selbst", warte_bis(lambda: "Verträge" not in baum(), 15), baum())
+
+    tippe_leiste(beschreibung="Ordner in SD-Karte anzeigen")
+    time.sleep(1)
+    rolle_leiste(nach_unten=True)
+    pruefe("Ordner der SD-Karte", {"Alben", "Belege"} <= set(baum()), baum())
+    tippe_leiste(text="Alben", kennung="side_panel_folder_title")
+    pruefe("Ordner der SD-Karte öffnet sich", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
+    foto("32-baum-sd-karte")
+
+    starte_app()
+    pruefe("Nach einem Neustart ist der Baum noch aufgeklappt", warte_bis(lambda: "Rechnungen" in baum()), baum())
+    tippe(beschreibung="Ordner in Android anzeigen")
+    warte_bis(lambda: "data" in baum())
+    tippe(text="data", kennung="side_panel_folder_title")
+    time.sleep(2)
+    foto("33-baum-android")
+    pruefe("Ordner der Apps: Android fragt nach der Erlaubnis", not finde(kennung="side_panel_list") or warte_auf(text="OK"), bildschirm())
+    shell("input keyevent BACK")
+    time.sleep(1)
+
+    starte_app()
+    tippe_leiste(beschreibung="Ordner in Interner Speicher ausblenden")
+    tippe_leiste(beschreibung="Ordner in SD-Karte ausblenden")
+    pruefe("Alles lässt sich wieder zuklappen", not baum(), baum())
+
+
+def male_bilder():
+    """Kleine Fotos, damit die Vorschaubilder im Papierkorb zu sehen sind."""
+    from PIL import Image, ImageDraw
+    for name, himmel, boden in (("Strand", "#5bb8f5", "#f3d9a4"), ("Abend", "#f28c4b", "#5b3a6e"), ("Wald", "#cfe8f7", "#3d7a46")):
+        bild = Image.new("RGB", (800, 600), himmel)
+        zeichnung = ImageDraw.Draw(bild)
+        zeichnung.ellipse((520, 90, 660, 230), fill="#fff3c4")
+        zeichnung.polygon([(0, 430), (260, 330), (520, 420), (800, 350), (800, 600), (0, 600)], fill=boden)
+        bild.save(f"/tmp/{name}.jpg")
+        adb("push", f"/tmp/{name}.jpg", "/sdcard/DCIM/Urlaub/")
+
+
+def oeffne(speicher, *ordner):
+    tippe_leiste(text=speicher, kennung="side_panel_entry_title")
+    ort = {"Interner Speicher": "Intern"}.get(speicher, speicher)
+    warte_auf_pfad(ort)
+    for name in ordner:
+        tippe(text=name, kennung="item_name")
+        ort += f" > {name}"
+        warte_auf_pfad(ort)
+
+
+def papierkorb_liste():
+    return [e.text for e in bildschirm() if e.kennung == "trash_item_name"]
+
+
+def papierkorb_anzeige():
+    return seitenleiste()[0].get("Papierkorb")
+
+
+def teste_papierkorb(karte):
+    print("\n=== Papierkorb")
+    geraet(2560, 1600, 320)
+    shell(f"rm -rf /sdcard/{PAPIERKORB} {karte}/{PAPIERKORB} /sdcard/Download/*; mkdir -p /sdcard/DCIM/Urlaub/Tag1")
+    shell("echo Hallo > /sdcard/Download/Brief.txt; echo Zettel > /sdcard/Download/Zettel.txt; echo x > /sdcard/Download/x.txt")
+    shell(f"echo Lied > {karte}/Alben/Lied.txt; echo Text > /sdcard/DCIM/Urlaub/Tag1/Tagebuch.txt")
+    male_bilder()
+    starte_app()
+    pruefe("Leerer Papierkorb in der Leiste", warte_bis(lambda: papierkorb_anzeige() == "Leer"), seitenleiste())
+
+    oeffne("Interner Speicher", "Download")
+    loesche("Brief.txt", bild="40-papierkorb-frage")
+    pruefe("Datei verschwindet aus dem Ordner", not existiert("/sdcard/Download/Brief.txt"))
+    pruefe("Datei verschwindet aus der Liste", not finde(text="Brief.txt", kennung="item_name"))
+    pruefe("Datei liegt im Papierkorb", im_papierkorb() == ["Brief.txt"], im_papierkorb())
+    pruefe("Leiste zeigt Anzahl und Größe", warte_bis(lambda: papierkorb_anzeige() == "1 Element, 6 B"), papierkorb_anzeige())
+
+    oeffne("Interner Speicher", "DCIM", "Urlaub")
+    loesche("Strand.jpg", "Abend.jpg")
+    oeffne("Interner Speicher", "DCIM")
+    loesche("Urlaub")
+    oeffne("SD-Karte", "Alben")
+    loesche("Lied.txt")
+    pruefe("Papierkorb der SD-Karte", im_papierkorb(karte) == ["Lied.txt"], im_papierkorb(karte))
+    pruefe("Leiste zählt beide Papierkörbe zusammen", warte_bis(lambda: (papierkorb_anzeige() or "").startswith("5 Elemente")), papierkorb_anzeige())
+
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(kennung="trash_item_name")
+    foto("41-papierkorb")
+    liste = papierkorb_liste()
+    pruefe("Papierkorb zeigt alles, das Neueste zuerst", liste[:2] == ["Lied.txt", "Urlaub"] and set(liste) == {"Lied.txt", "Urlaub", "Strand.jpg", "Abend.jpg", "Brief.txt"}, liste)
+    texte = [e.text for e in bildschirm()]
+    pruefe("Ursprünglicher Ordner ist zu sehen", {"SD-Karte / Alben", "Intern / DCIM", "Intern / Download"} <= set(texte), texte)
+    pruefe("Restliche Zeit ist zu sehen", [t for t in texte if t.endswith("noch 30 Tage")], texte)
+    pruefe("Papierkorb ist in der Leiste markiert", seitenleiste()[1] == ["Papierkorb"], seitenleiste()[1])
+
+    tippe(text="Brief.txt", kennung="trash_item_name")
+    warte_auf(text="Wiederherstellen")
+    foto("42-papierkorb-eintrag")
+    tippe(text="Wiederherstellen")
+    pruefe("Datei ist wiederhergestellt", warte_bis(lambda: existiert("/sdcard/Download/Brief.txt")))
+    pruefe("Inhalt ist unverändert", shell("cat /sdcard/Download/Brief.txt") == "Hallo\n")
+    pruefe("Datei verschwindet aus dem Papierkorb", warte_bis(lambda: "Brief.txt" not in papierkorb_liste()), papierkorb_liste())
+
+    tippe(text="Strand.jpg", kennung="trash_item_name", lang=True)
+    tippe(text="Abend.jpg", kennung="trash_item_name")
+    foto("43-papierkorb-auswahl")
+    tippe(beschreibung="Wiederherstellen")
+    time.sleep(3)
+    pruefe("Mehrere auf einmal, der gelöschte Ordner entsteht neu",
+           existiert("/sdcard/DCIM/Urlaub/Strand.jpg") and existiert("/sdcard/DCIM/Urlaub/Abend.jpg"), shell("ls -R /sdcard/DCIM"))
+    tippe(text="Urlaub", kennung="trash_item_name")
+    tippe(text="Wiederherstellen")
+    time.sleep(3)
+    pruefe("Ein Ordner wird nicht mit einem anderen vermischt",
+           existiert("/sdcard/DCIM/Urlaub (1)/Tag1/Tagebuch.txt") and existiert("/sdcard/DCIM/Urlaub (1)/Wald.jpg"), shell("ls -R /sdcard/DCIM"))
+
+    print("\n=== Papierkorb: Drehen, Schließen, Endgültiges")
+    geraet(1600, 2560, 320)
+    pruefe("Papierkorb bleibt beim Drehen offen", warte_auf(text="Lied.txt", kennung="trash_item_name"))
+    foto("44-papierkorb-hochformat")
+    geraet(2560, 1600, 320)
+    warte_auf(kennung="trash_item_name")
+    shell("input keyevent BACK")
+    time.sleep(1)
+    pruefe("Zurück schließt den Papierkorb", not finde(kennung="trash_list") and pfad() == "SD-Karte > Alben", pfad())
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(kennung="trash_list")
+    oeffne("Interner Speicher", "Download")
+    pruefe("Ein anderer Ort schließt den Papierkorb", not finde(kennung="trash_list"))
+
+    loesche("Brief.txt")
+    shell("echo Neuer Brief > /sdcard/Download/Brief.txt")
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    tippe(text="Brief.txt", kennung="trash_item_name")
+    tippe(text="Wiederherstellen")
+    time.sleep(3)
+    pruefe("Wiederherstellen überschreibt nichts",
+           shell("cat /sdcard/Download/Brief.txt '/sdcard/Download/Brief (1).txt'", pruefen=False) == "Neuer Brief\nHallo\n", shell("ls /sdcard/Download"))
+
+    tippe(text="Lied.txt", kennung="trash_item_name")
+    tippe(text="Endgültig löschen")
+    warte_auf(enthaelt="nicht rückgängig")
+    foto("45-papierkorb-endgueltig")
+    tippe(text="Ja")
+    pruefe("Endgültig gelöscht", warte_bis(lambda: not im_papierkorb(karte)), im_papierkorb(karte))
+    pruefe("Es ist auch nicht zurückgekommen", not existiert(f"{karte}/Alben/Lied.txt"))
+    pruefe("Hinweis auf den leeren Papierkorb", warte_auf(text="Der Papierkorb ist leer"), bildschirm())
+    foto("46-papierkorb-leer")
+
+    oeffne("Interner Speicher", "Download")
+    loesche("x.txt", ueberspringen=True, bild="47-papierkorb-ueberspringen")
+    pruefe("Mit dem Haken landet nichts im Papierkorb", not existiert("/sdcard/Download/x.txt") and not im_papierkorb(), im_papierkorb())
+
+    loesche("Brief.txt", "Zettel.txt")
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(kennung="trash_item_name")
+    knopf = finde(text="Papierkorb leeren") or finde(text="PAPIERKORB LEEREN") or finde(beschreibung="Papierkorb leeren")
+    pruefe("Knopf zum Leeren", knopf, bildschirm())
+    knopf.tippen()
+    warte_auf(enthaelt="unwiederbringlich")
+    foto("48-papierkorb-leeren")
+    tippe(text="Ja")
+    pruefe("Papierkorb ist geleert", warte_bis(lambda: not im_papierkorb()), im_papierkorb())
+    pruefe("Leiste zeigt wieder „Leer“", warte_bis(lambda: papierkorb_anzeige() == "Leer"), papierkorb_anzeige())
+    pruefe("Andere Dateien sind noch da", existiert("/sdcard/Download/Brief (1).txt"), shell("ls /sdcard/Download"))
+
+    print("\n=== Papierkorb: Ablauf, Suche, Schutz")
+    oeffne("Interner Speicher", "DCIM", "Urlaub")
+    loesche("Strand.jpg")
+    loesche("Abend.jpg")
+    alt, neu = [o.strip("/") for o in shell(f"cd /sdcard/{PAPIERKORB}; ls -d *-*/").split()]
+    vor_31_tagen = f"{int(alt.split('-')[0]) - 31 * TAG_MS}-0"
+    shell(f"am force-stop {APP}; cd /sdcard/{PAPIERKORB}; mv {alt} {vor_31_tagen}; mv {alt}.info {vor_31_tagen}.info")
+    starte_app()
+    pruefe("Nach 30 Tagen löscht die App von selbst", warte_bis(lambda: im_papierkorb() == ["Abend.jpg"]), im_papierkorb())
+
+    oeffne("Interner Speicher")
+    tippe(text="Android", kennung="item_name", lang=True)
+    tippe(beschreibung="Löschen")
+    time.sleep(1.5)
+    foto("49-android-geschuetzt")
+    pruefe("Der Ordner „Android“ ist geschützt", not finde(text="Ja") and existiert("/sdcard/Android/media"), bildschirm())
+    shell("input keyevent BACK")
+
+    shell("mkdir -p /sdcard/Suche/a; echo 1 > /sdcard/Suche/Beleg1.txt; echo 2 > /sdcard/Suche/a/Beleg2.txt")
+    starte_app()
+    oeffne("Interner Speicher", "Suche")
+    tippe(kennung="top_toolbar_search")
+    shell("input text Beleg")
+    warte_auf(text="Beleg2.txt", kennung="item_name")
+    shell("input keyevent BACK")  # nur die Tastatur
+    time.sleep(1)
+    loesche("Beleg1.txt", bild="50-papierkorb-suche")
+    pruefe("Löschen in der Suche", im_papierkorb()[-1] == "Beleg1.txt" and existiert("/sdcard/Suche/a/Beleg2.txt"), im_papierkorb())
+    pruefe("Suchergebnis bleibt stehen", finde(text="Beleg2.txt", kennung="item_name") and not finde(text="Beleg1.txt", kennung="item_name"))
+    tippe(kennung="top_toolbar_search_icon")
+    pruefe("Nach der Suche taucht das Gelöschte nicht wieder auf",
+           warte_auf(text="a", kennung="item_name") and not finde(text="Beleg1.txt", kennung="item_name"), bildschirm())
+
+    shell("mv /sdcard/Suche/a/Beleg2.txt /sdcard/Suche/")
+    shell(f"echo 3 > /sdcard/Suche/Beleg3.txt; mkdir -p /sdcard/Viele; cd /sdcard/Viele; for i in $(seq 1 400); do echo $i > Datei$i.txt; done", zeit=180)
+    starte_app()
+    oeffne("Interner Speicher", "Viele")
+    tippe(text="Datei1.txt", kennung="item_name", lang=True)
+    if not finde(beschreibung="Alle auswählen"):
+        tippe(beschreibung="Weitere Optionen")
+    (finde(beschreibung="Alle auswählen") or finde(text="Alle auswählen")).tippen()
+    tippe(beschreibung="Löschen")
+    tippe(text="Ja")
+    beginn = time.time()
+    pruefe("400 Dateien auf einmal", warte_bis(lambda: len(im_papierkorb()) == 402, 90), len(im_papierkorb()))
+    print(f"400 Dateien waren nach {time.time() - beginn:.0f} s im Papierkorb")
+    pruefe("Leiste zählt sie", warte_bis(lambda: (papierkorb_anzeige() or "").startswith("402 Elemente"), 20), papierkorb_anzeige())
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(kennung="trash_item_name")
+    foto("51-papierkorb-viele")
+    tippe(kennung="trash_item_name", lang=True)
+    (finde(beschreibung="Alle auswählen") or finde(text="Alle auswählen")).tippen()
+    tippe(beschreibung="Wiederherstellen")
+    beginn = time.time()
+    pruefe("Alle wiederherstellen", warte_bis(lambda: not im_papierkorb(), 90), len(im_papierkorb()))
+    print(f"402 Einträge waren nach {time.time() - beginn:.0f} s wiederhergestellt")
+    pruefe("Alle sind wieder da", shell("ls /sdcard/Viele | wc -l").strip() == "400" and existiert("/sdcard/Suche/Beleg1.txt"), shell("ls /sdcard/Viele | wc -l"))
+    shell("rm -rf /sdcard/Viele /sdcard/Suche '/sdcard/DCIM/Urlaub (1)'")
 
 
 def teste_fenster():
@@ -349,11 +679,33 @@ def teste_handy():
     zeilen, _ = seitenleiste()
     foto("13-handy-leiste")
     pruefe("Leiste klappt aus", {"Alben", "Interner Speicher", "SD-Karte"} <= set(zeilen), zeilen)
+    tippe_leiste(beschreibung="Ordner in Interner Speicher anzeigen")
+    pruefe("Ordnerbaum auf dem Handy", warte_bis(lambda: "Documents" in baum()), baum())
+    foto("16-handy-baum")
+    tippe(text="Documents", kennung="side_panel_folder_title")
+    pruefe("Ordner im Baum öffnet sich", warte_auf_pfad("Intern > Documents") == "Intern > Documents", pfad())
+    pruefe("Leiste klappt danach ein", not finde(kennung="side_panel_entry_title"))
+    loesche("Notiz.txt")
+    tippe(beschreibung=KNOPF)
+    tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
+    warte_auf(text="Notiz.txt", kennung="trash_item_name")
+    foto("17-handy-papierkorb")
+    pruefe("Papierkorb füllt den Bildschirm", not finde(kennung="side_panel_entry_title") and not finde(kennung="breadcrumb_text"))
+    tippe(text="Notiz.txt", kennung="trash_item_name")
+    foto("18-handy-papierkorb-eintrag")
+    tippe(text="Wiederherstellen")
+    pruefe("Wiederherstellen auf dem Handy", warte_bis(lambda: existiert("/sdcard/Documents/Notiz.txt")))
+    shell("input keyevent BACK")
+    time.sleep(1)
+    pruefe("Zurück schließt den Papierkorb", pfad() == "Intern > Documents", pfad())
+    pruefe("Die wiederhergestellte Datei steht in der Liste", warte_auf(text="Notiz.txt", kennung="item_name"))
+
+    tippe(beschreibung=KNOPF)
     shell("input keyevent BACK")
     time.sleep(1.5)
     pruefe("Zurück klappt sie ein", not finde(kennung="side_panel_entry_title"))
     tippe(beschreibung=KNOPF)
-    tippe(text="Alben", kennung="side_panel_entry_title")
+    tippe_leiste(text="Alben", kennung="side_panel_entry_title")
     pruefe("Favorit öffnet sich", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
     pruefe("Leiste klappt nach der Wahl ein", not finde(kennung="side_panel_entry_title"))
     foto("14-handy-favorit")
@@ -384,7 +736,7 @@ def teste_usb():
         eintrag = next((titel for titel in seitenleiste()[0] if titel.startswith("USB")), None)
         time.sleep(1)
     print("Seitenleiste:", seitenleiste())
-    foto("16-usb-leiste")
+    foto("60-usb-leiste")
     if not eintrag:
         print(shell("logcat -d -s vold StorageManagerService | tail -40", pruefen=False))
     pruefe("USB-Stick erscheint von selbst", eintrag, seitenleiste())
@@ -395,7 +747,7 @@ def teste_usb():
 
     tippe(text=eintrag, kennung="side_panel_entry_title")
     time.sleep(2)
-    foto("17-usb-offen")
+    foto("61-usb-offen")
     pruefe("USB-Stick öffnet sich direkt", warte_auf_pfad("USB") == "USB", (pfad(), bildschirm()))
     tippe(text="Fotos", kennung="item_name")
     pruefe("Ordner auf dem Stick", warte_auf_pfad("USB > Fotos") == "USB > Fotos", pfad())
@@ -415,12 +767,13 @@ def teste_usb():
     tippe(text="Fotos", kennung="item_name")
     warte_auf_pfad("USB > Fotos")
     tippe(beschreibung="Zu Favoriten hinzufügen")
-    tippe(text="Notiz.txt", kennung="item_name", lang=True)
-    tippe(beschreibung="Löschen")
-    tippe(text="Ja")
-    time.sleep(3)
+    loesche("Notiz.txt", papierkorb=False, bild="64-usb-loeschen")
     pruefe("Auf dem Stick löschen", not existiert(f"{stick}/Fotos/Notiz.txt"))
-    foto("18-usb-favorit")
+    pruefe("Auf dem Stick entsteht kein Papierkorb", not existiert(f"{stick}/{PAPIERKORB}"), shell(f"ls -A {stick}"))
+    tippe_leiste(beschreibung=f"Ordner in {eintrag} anzeigen")
+    pruefe("Ordnerbaum des Sticks", warte_bis(lambda: "Fotos" in baum()) or rolle_leiste(nach_unten=True) or baum(), seitenleiste())
+    foto("65-usb-baum")
+    foto("62-usb-favorit")
 
     shell("sm unmount " + re.findall(r"(public:7,\S*)", shell("sm list-volumes public"))[0])
     pruefe("Nach dem Abziehen zeigt die App den internen Speicher", warte_auf_pfad("Intern", 20) == "Intern", pfad())
@@ -428,7 +781,7 @@ def teste_usb():
     pruefe("Favorit zeigt, dass der Stick fehlt", seitenleiste()[0].get("Fotos") == "Nicht angeschlossen", seitenleiste())
     tippe(text="Fotos", kennung="side_panel_entry_title")
     time.sleep(1)
-    foto("19-usb-entfernt")
+    foto("63-usb-entfernt")
     pruefe("Fehlender Ordner wechselt nicht die Ansicht", pfad() == "Intern", pfad())
     starte_app()
     pruefe("Favorit auf dem Stick bleibt erhalten", "Fotos" in seitenleiste()[0], seitenleiste())
@@ -440,26 +793,26 @@ def teste_ersten_start():
     shell(f"am force-stop {APP}; pm clear {APP}; appops set --uid {APP} MANAGE_EXTERNAL_STORAGE default")
     shell(f"cmd locale set-app-locales {APP} --locales de-DE", pruefen=False)
     starte_app(warten=False)
-    foto("20-erster-start")
+    foto("70-erster-start")
     tippe(text="OK")
     time.sleep(3)
-    foto("21-einstellungen")
+    foto("71-einstellungen")
     schalter = finde(enthaelt="manage all files") or finde(enthaelt="Dateien verwalten")
     pruefe("Android fragt nach dem Zugriff auf alle Dateien", schalter, bildschirm())
     schalter.tippen()
     time.sleep(1)
     shell("input keyevent BACK")
     pruefe("Danach sind die Dateien zu sehen", warte_auf(text="Download", kennung="item_name", sekunden=20), bildschirm())
-    foto("22-nach-erlaubnis")
+    foto("72-nach-erlaubnis")
     stick = next((titel for titel in seitenleiste()[0] if titel.startswith("USB")), None)
     pruefe("USB-Stick ist aufgeführt", stick, seitenleiste())
     tippe(text=stick, kennung="side_panel_entry_title")
     pruefe("Hinweis auf den nötigen Neustart", warte_auf(enthaelt="erst beim Start der App frei"), bildschirm())
-    foto("23-neustart")
+    foto("73-neustart")
     tippe(text="OK")
     time.sleep(4)
     pruefe("Nach dem Neustart ist der Stick offen", warte_auf_pfad("USB", 25) == "USB", (pfad(), bildschirm()))
-    foto("24-nach-neustart")
+    foto("74-nach-neustart")
 
 
 def anzeige():
@@ -491,6 +844,7 @@ def main():
 
     tests = {
         "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
+        "papierkorb": (lambda: teste_papierkorb(karte), lambda: teste_baum(karte)),
         "usb": (teste_usb, teste_ersten_start),
     }
     for test in tests[sys.argv[2]]:

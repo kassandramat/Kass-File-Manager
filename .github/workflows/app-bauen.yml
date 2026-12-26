@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [oberflaeche, usb]
+        teil: [oberflaeche, papierkorb, usb]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

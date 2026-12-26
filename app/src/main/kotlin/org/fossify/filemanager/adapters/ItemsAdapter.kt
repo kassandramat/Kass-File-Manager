@@ -913,6 +913,10 @@ class ItemsAdapter(
 
     private fun askConfirmDelete() {
         val paths = getSelectedFileDirItems().map { it.path }
+        if (paths.isEmpty()) {
+            return
+        }
+
         val trashHelper = TrashHelper(activity)
         val canUseTrash = trashHelper.isAvailableFor(paths)
         when {
@@ -953,7 +957,7 @@ class ItemsAdapter(
                 } else {
                     showRemainingItems(remainingPaths)
                 }
-                (activity as? MainActivity)?.filesMoved()
+                (activity as? MainActivity)?.filesMoved(upToDateList = listener)
             }
         }
     }

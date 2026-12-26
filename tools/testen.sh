@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Startet ein simuliertes Android-Gerät mit SD-Karte und lässt darauf den Test aus testen.py laufen.
-# Gedacht für die Rechner von GitHub (Linux mit KVM). Aufruf: testen.sh <APK-Datei> <oberflaeche|usb>
+# Gedacht für die Rechner von GitHub (Linux mit KVM). Aufruf: testen.sh <APK-Datei> <oberflaeche|papierkorb|usb>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -115,7 +115,7 @@ class MainActivity : SimpleActivity() {
         storeStateVariables()
         setupTabs()
         if (!isPickIntent()) {
-            trashScreen = TrashScreen(this, binding, onToggled = ::trashToggled, onChanged = ::filesMoved)
+            trashScreen = TrashScreen(this, binding, onToggled = ::trashToggled, onChanged = { filesMoved() })
         }
         sidePanel = SidePanel(
             activity = this,
@@ -528,14 +528,17 @@ class MainActivity : SimpleActivity() {
         sidePanel?.refresh()
     }
 
-    /** Has to be called when something was moved into the recycle bin or out of it. */
-    fun filesMoved() {
+    /**
+     * Has to be called when something was moved into the recycle bin or out of it.
+     *
+     * @param upToDateList shows the change already, refreshing it could make it jump to its beginning
+     */
+    fun filesMoved(upToDateList: ItemOperationsListener? = null) {
         sidePanel?.refresh()
         // refreshing would replace the results of a search
         areFilesOutdated = binding.mainMenu.isSearchOpen
         if (!areFilesOutdated) {
-            getItemsFragment()?.refreshFragment()
-            getRecentsFragment()?.refreshFragment()
+            listOf(getItemsFragment(), getRecentsFragment()).filter { it !== upToDateList }.forEach { it?.refreshFragment() }
         }
     }
 
