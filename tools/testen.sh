@@ -73,10 +73,9 @@ C
     adb shell chmod 755 /data/local/tmp/loop_anlegen
 }
 
-# das neueste normale Systemabbild, damit der Test zu aktuellen Geräten passt
-abbild="$(sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' | sort -t- -k3 -V -u | tail -1)"
-echo "Systemabbild: $abbild"
-yes 2>/dev/null | sdkmanager --install emulator platform-tools "$abbild" > /dev/null || true
+abbild="${ABBILD:-system-images;android-37.0;google_apis;x86_64}"
+yes 2>/dev/null | sdkmanager --channel="${KANAL:-0}" --install emulator platform-tools "$abbild" > /dev/null || true
+echo "Systemabbild: $abbild, $(emulator -version 2>/dev/null | grep -m1 -i version)"
 echo no | avdmanager create avd --force --name test --package "$abbild" --device pixel_tablet > /dev/null
 
 # der voreingestellte Speicher ist schon mit dem System fast voll
@@ -85,7 +84,7 @@ sed -i '/^disk.dataPartition.size/d' "$einstellungen"
 echo "disk.dataPartition.size=8G" >> "$einstellungen"
 
 mksdcard -l KARTE 1024M "$ANDROID_AVD_HOME/sd.img"
-emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -feature -GLDirectMem,-HasSharedSlotsHostMemoryAllocator \
+emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
     -memory 4096 -cores 4 -writable-system -sdcard "$ANDROID_AVD_HOME/sd.img" > emulator.log 2>&1 &
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -40 emulator.log | cut -c1-300' EXIT
 
