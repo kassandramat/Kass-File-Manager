@@ -54,8 +54,8 @@ import org.fossify.filemanager.helpers.IMAGES
 import org.fossify.filemanager.helpers.OTHERS
 import org.fossify.filemanager.helpers.PRIMARY_VOLUME_NAME
 import org.fossify.filemanager.helpers.SHOW_MIMETYPE
-import org.fossify.filemanager.helpers.VIDEOS
 import org.fossify.filemanager.helpers.TrashHelper
+import org.fossify.filemanager.helpers.VIDEOS
 import org.fossify.filemanager.helpers.VOLUME_NAME
 import org.fossify.filemanager.helpers.archiveMimeTypes
 import org.fossify.filemanager.helpers.extraAudioMimeTypes

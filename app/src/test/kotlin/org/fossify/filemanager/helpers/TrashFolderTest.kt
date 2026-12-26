@@ -174,7 +174,7 @@ class TrashFolderTest {
     fun `unusual names survive`() {
         val names = listOf(
             "Ärger & Spaß #1.txt", ".versteckt", "ohne Endung", "Punkt.", "a=b:c!.txt", "日本語 😀.jpg", " Leerzeichen ",
-            "Zeile\nzwei.txt", "back\\slash.txt", "1766728800000-0.info", ".nomedia", "!", "#", "x".repeat(250)
+            "Zeile\nzwei.txt", "back\\slash.txt", "1798264800000-0.info", ".nomedia", "!", "#", "x".repeat(250)
         )
         names.forEachIndexed { index, name -> file("Ordner = #1/$name", "Inhalt $index") }
         names.dropLast(1).forEachIndexed { index, name -> file("Ordner in $name/x/Datei", "In Ordner $index") }
@@ -218,16 +218,27 @@ class TrashFolderTest {
     @Test
     fun `files of other apps in the folder are left alone`() {
         add(file("Brief.txt"), now)
-        val stranger = File(bin, "fremd.txt").apply { writeText("wichtig") }
-        val strangerInFolder = File(bin, "Ordner").apply { mkdir() }.let { File(it, "auch fremd.txt") }
-        strangerInFolder.writeText("auch wichtig")
-        listOf(stranger, strangerInFolder.parentFile!!).forEach { it.setLastModified(now - 2 * day) }
+        val strangers = listOf("fremd.txt", "fremde.information.txt", "2024-0.info.txt", "Ordner/a.txt", "2024-Urlaub/b.jpg", "20261224-1/c.jpg")
+        strangers.forEach { path ->
+            val stranger = File(bin, path)
+            stranger.parentFile!!.mkdirs()
+            stranger.writeText(path)
+        }
+        bin.listFiles()!!.forEach { it.setLastModified(now - 400 * day) }
 
+        assertEquals(1, trash.deleteExpired(now + 40 * day))
+        strangers.forEach { assertEquals(it, File(bin, it).readText()) }
+        assertEquals(setOf("a.txt", "b.jpg", "c.jpg"), trash.getItems().map { it.name }.toSet())
+        trash.getItems().forEach { assertEquals("Wiederhergestellt", trash.restore(it)!!.parentFile!!.name) }
+    }
+
+    @Test
+    fun `a wrong clock does not make anything expire`() {
+        add(file("1970.txt"), 86_400_000L)
+        add(file("Zukunft.txt"), now + 4000 * day)
         assertEquals(0, trash.deleteExpired(now))
-        assertEquals("wichtig", stranger.readText())
-        assertEquals("auch wichtig", strangerInFolder.readText())
-        assertEquals(listOf("Brief.txt", "auch fremd.txt"), trash.getItems().map { it.name })
-        assertEquals("Wiederhergestellt", trash.restore(trash.getItems().last())!!.parentFile!!.name)
+        assertEquals(0, trash.deleteExpired(86_400_000L))
+        assertEquals(2, trash.getItems().size)
     }
 
     @Test

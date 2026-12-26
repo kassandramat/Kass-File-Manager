@@ -38,19 +38,44 @@ warte_auf_start() {
     echo "::warning::Das simulierte Gerät läuft nicht stabil"
 }
 
+# Nach einem Neustart bricht die Verbindung manchmal noch einmal ab.
+als_root() {
+    for _ in $(seq 10); do
+        timeout 60 adb wait-for-device || true
+        adb root > /dev/null 2>&1 || true
+        sleep 4
+        timeout 60 adb wait-for-device || true
+        if [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ]; then
+            return 0
+        fi
+    done
+    echo "::warning::Kein Root-Zugriff auf das simulierte Gerät"
+}
+
+neu_starten() {
+    for _ in $(seq 5); do
+        if adb reboot; then
+            break
+        fi
+        sleep 5
+    done
+    sleep 10
+    warte_auf_start
+}
+
 # Android behandelt nur Laufwerke als USB-Stick, die in dieser Liste stehen. Das simulierte Gerät hat keinen Eintrag
 # dafür, deshalb kommt einer für ein virtuelles Laufwerk dazu. Es wird erst im Test angeschlossen.
 usb_vorbereiten() {
-    adb root && sleep 3 && adb wait-for-device
+    als_root
     adb remount || true
-    adb reboot && sleep 10 && warte_auf_start
-    adb root && sleep 3 && adb wait-for-device
+    neu_starten
+    als_root
     adb remount || true
     local liste
     liste="$(adb shell 'ls /vendor/etc/fstab.ranchu /vendor/etc/fstab.* 2>/dev/null | head -1' | tr -d '\r')"
     adb shell "echo '/devices/virtual/block/loop$USB_NUMMER auto auto defaults voldmanaged=usb:auto' >> $liste; tail -4 $liste"
-    adb reboot && sleep 10 && warte_auf_start
-    adb root && sleep 3 && adb wait-for-device
+    neu_starten
+    als_root
     adb shell setenforce 0
 
     cat > /tmp/loop_anlegen.c <<'C'

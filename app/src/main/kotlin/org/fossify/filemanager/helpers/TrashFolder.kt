@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit
  * and needs no additional space, no matter how big it is. Everything that is deleted at the same time in the same folder
  * stays together, in a folder whose name starts with the time of the deletion:
  *
- * .KassPapierkorb/1766728800000-0.info         the original folder
- * .KassPapierkorb/1766728800000-0/Letter.txt   the files and folders themselves, unchanged
+ * .KassPapierkorb/1798264800000-0.info         the original folder
+ * .KassPapierkorb/1798264800000-0/Letter.txt   the files and folders themselves, unchanged
  *
  * Whatever goes wrong, a file must never get lost: the information is written before the files move, nothing ever
  * replaces another file, and something without readable information is still listed.
@@ -37,7 +37,11 @@ class TrashFolder(private val storageRoot: File) {
         // keeps deleted pictures and songs out of other apps
         private const val NO_MEDIA_NAME = ".nomedia"
 
+        // January 2026, before that the app had no recycle bin
+        private const val EARLIEST_TIME = 1_767_225_600_000L
+
         private const val INFO_SUFFIX = ".info"
+        private val infoRegex = Regex("(\\d+-\\d+)\\.info(?:\\.tmp)?")
         private const val KEY_FOLDER = "folder"
         private const val KEY_SIZE_PREFIX = "size."
         private const val MAX_GROUPS_AT_ONCE = 10_000
@@ -102,11 +106,14 @@ class TrashFolder(private val storageRoot: File) {
     /** Deletes something for good. */
     fun delete(item: TrashItem): Boolean = isInside(item) && delete(item.file)
 
-    /** Deletes everything for good that has been in the recycle bin for too long. */
+    /**
+     * Deletes everything for good that has been in the recycle bin for too long. This leaves out everything whose age is
+     * not certain, because the clock was wrong or because it is from another app.
+     */
     fun deleteExpired(now: Long): Int {
         removeLeftovers(now)
         return getGroups()
-            .filter { now - getCreationTime(it) >= RETENTION_MS }
+            .filter { group -> getDeletionTime(group)?.let { now - it >= RETENTION_MS } == true }
             .flatMap { it.listFiles().orEmpty().toList() }
             .count { delete(it) }
     }
@@ -156,7 +163,7 @@ class TrashFolder(private val storageRoot: File) {
     }
 
     private fun getGroups(): List<File> {
-        return folder.list().orEmpty().filter { it != NO_MEDIA_NAME && !it.contains(INFO_SUFFIX) }.map { File(folder, it) }
+        return folder.list().orEmpty().filter { it != NO_MEDIA_NAME && !infoRegex.matches(it) }.map { File(folder, it) }
     }
 
     private fun getItems(group: File): List<TrashItem> {
@@ -172,13 +179,14 @@ class TrashFolder(private val storageRoot: File) {
         val info = readInfo(group)
         val originalFolder = info.getProperty(KEY_FOLDER)
         val knownSizes = info.size
+        val deletedAt = getDeletionTime(group) ?: group.lastModified()
         val items = files.map { file ->
             val isFolder = file.isDirectory
             TrashItem(
                 file = file,
                 isFolder = isFolder,
                 originalFile = if (originalFolder != null) getOriginalFile("$originalFolder/${file.name}") else null,
-                deletedAt = getCreationTime(group),
+                deletedAt = deletedAt,
                 size = if (isFolder) getFolderSize(file, info) else file.length()
             )
         }
@@ -235,7 +243,9 @@ class TrashFolder(private val storageRoot: File) {
         return File(storageRoot, relativePath).normalize().takeIf { isResponsibleFor(it) }
     }
 
-    private fun getCreationTime(group: File) = group.name.substringBefore('-').toLongOrNull() ?: group.lastModified()
+    private fun getDeletionTime(group: File): Long? {
+        return group.name.substringBefore('-').toLongOrNull()?.takeIf { it >= EARLIEST_TIME }
+    }
 
     private fun isInside(item: TrashItem) = item.file.parentFile?.parentFile == folder
 
@@ -273,10 +283,10 @@ class TrashFolder(private val storageRoot: File) {
     /** If the app was stopped at the wrong moment, an empty folder or its information can be left. */
     private fun removeLeftovers(now: Long) {
         getGroups()
-            .filter { now - getCreationTime(it) > LEFTOVER_AGE_MS }
+            .filter { now - (getDeletionTime(it) ?: it.lastModified()) > LEFTOVER_AGE_MS }
             .forEach { removeIfEmpty(it) }
         folder.list().orEmpty()
-            .filter { it.contains(INFO_SUFFIX) && !File(folder, it.substringBefore(INFO_SUFFIX)).exists() }
+            .filter { name -> infoRegex.matchEntire(name)?.let { !File(folder, it.groupValues[1]).exists() } == true }
             .map { File(folder, it) }
             .filter { it.isFile && now - it.lastModified() > LEFTOVER_AGE_MS }
             .forEach { it.delete() }

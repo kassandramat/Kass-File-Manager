@@ -134,6 +134,8 @@ def foto(name):
     if os.environ.get("BILDER_IM_PROTOKOLL") == "1":
         from PIL import Image
         bild = Image.open(datei).convert("RGB")
+        # als Handy nutzt das simulierte Gerät nur einen Teil seines Bildschirms, der Rest ist schwarz
+        bild = bild.crop(bild.getbbox())
         bild.thumbnail((1280, 1280))
         puffer = io.BytesIO()
         bild.save(puffer, "WEBP", quality=60)
@@ -572,7 +574,7 @@ def papierkorb_anzeige():
 def teste_papierkorb(karte):
     print("\n=== Papierkorb")
     geraet(2560, 1600, 320)
-    shell(f"rm -rf /sdcard/{PAPIERKORB} {karte}/{PAPIERKORB} /sdcard/Download/*; mkdir -p /sdcard/DCIM/Urlaub/Tag1")
+    shell(f"rm -rf /sdcard/{PAPIERKORB} {karte}/{PAPIERKORB} /sdcard/Download/* /sdcard/DCIM/Urlaub*; mkdir -p /sdcard/DCIM/Urlaub/Tag1")
     shell("echo Hallo > /sdcard/Download/Brief.txt; echo Zettel > /sdcard/Download/Zettel.txt; echo x > /sdcard/Download/x.txt")
     shell(f"echo Lied > {karte}/Alben/Lied.txt; echo Text > /sdcard/DCIM/Urlaub/Tag1/Tagebuch.txt")
     male_bilder()
