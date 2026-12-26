@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
 }
 C
     gcc -static -o /tmp/loop_anlegen /tmp/loop_anlegen.c
-    truncate -s 200M /tmp/usb.img
+    truncate -s 64M /tmp/usb.img
     mkfs.vfat -n STICK /tmp/usb.img > /dev/null
     adb push /tmp/loop_anlegen /tmp/usb.img /data/local/tmp/
     adb shell chmod 755 /data/local/tmp/loop_anlegen
@@ -68,6 +68,11 @@ abbild="$(sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]
 echo "Systemabbild: $abbild"
 yes 2>/dev/null | sdkmanager --install emulator platform-tools "$abbild" > /dev/null || true
 echo no | avdmanager create avd --force --name test --package "$abbild" --device pixel_tablet > /dev/null
+
+# der voreingestellte Speicher ist schon mit dem System fast voll
+einstellungen="$ANDROID_AVD_HOME/test.avd/config.ini"
+sed -i '/^disk.dataPartition.size/d' "$einstellungen"
+echo "disk.dataPartition.size=8G" >> "$einstellungen"
 
 mksdcard -l KARTE 1024M "$ANDROID_AVD_HOME/sd.img"
 emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
