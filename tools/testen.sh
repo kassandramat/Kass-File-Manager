@@ -15,16 +15,23 @@ mkdir -p "$ANDROID_AVD_HOME" testbilder
 warte_auf_start() {
     timeout 300 adb wait-for-device
     timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+    # Im Simulator stürzt die Anzeige von Android 17 ab, wenn die Gestensteuerung die Farbe des Hintergrunds misst.
+    # Mit den drei Tasten am unteren Rand passiert das nicht.
+    adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
+
     # kurz nach dem Hochfahren antworten manche Dienste noch nicht zuverlässig
-    local antworten=0
-    for _ in $(seq 60); do
-        if adb shell "settings get global device_name && pm path android && sm list-volumes" > /dev/null 2>&1; then
+    local antworten=0 anzeige="" vorher=""
+    for _ in $(seq 80); do
+        anzeige="$(adb shell pidof surfaceflinger 2>/dev/null | tr -d '\r')"
+        if [ "$anzeige" = "$vorher" ] \
+            && adb shell "settings get global device_name && pm path android && sm list-volumes" > /dev/null 2>&1; then
             antworten=$((antworten + 1))
         else
             antworten=0
         fi
-        [ "$antworten" -ge 5 ] && return
-        sleep 3
+        vorher="$anzeige"
+        [ "$antworten" -ge 12 ] && return
+        sleep 2
     done
     echo "Das Gerät antwortet nicht zuverlässig"
 }
@@ -76,19 +83,16 @@ sed -i '/^disk.dataPartition.size/d' "$einstellungen"
 echo "disk.dataPartition.size=8G" >> "$einstellungen"
 
 mksdcard -l KARTE 1024M "$ANDROID_AVD_HOME/sd.img"
-emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
+emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -feature -ReadColorBufferDma \
     -memory 4096 -cores 4 -writable-system -sdcard "$ANDROID_AVD_HOME/sd.img" > emulator.log 2>&1 &
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 emulator.log' EXIT
 
 warte_auf_start
 echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)) ist gestartet"
-lage() {
-    adb shell "sm list-disks; sm list-volumes all; ls -l /sys/block | grep -oE '[a-z0-9]+ -> .*' | grep -v ram; cat /proc/mounts | grep -E 'media_rw|fuse|/storage'; blkid | grep -v dm-" || true
-}
-lage
+adb shell "sm list-disks; sm list-volumes all"
 if [ "$teil" = usb ]; then
     usb_vorbereiten
-    lage
+    adb shell "sm list-disks; sm list-volumes all"
 fi
 
 python3 tools/testen.py "$apk" "$teil"

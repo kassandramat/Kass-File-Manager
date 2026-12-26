@@ -413,8 +413,6 @@ def pruefe_abstuerze():
 
 
 def zeige_systemfehler():
-    print("== Systemfehler")
-    print(shell("dumpsys dropbox --print 2>/dev/null | grep -vE '^$' | head -150", pruefen=False)[:9000])
     print("== Absturzprotokoll")
     print(shell("logcat -d -b crash | tail -80", pruefen=False)[:9000])
     print("== Neustarts des Systems")
