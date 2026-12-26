@@ -85,11 +85,10 @@ sed -i '/^disk.dataPartition.size/d' "$einstellungen"
 echo "disk.dataPartition.size=8G" >> "$einstellungen"
 
 mksdcard -l KARTE 1024M "$ANDROID_AVD_HOME/sd.img"
-emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -feature -ReadColorBufferDma \
+emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -feature -GLDirectMem,-HasSharedSlotsHostMemoryAllocator \
     -memory 4096 -cores 4 -writable-system -sdcard "$ANDROID_AVD_HOME/sd.img" > emulator.log 2>&1 &
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -40 emulator.log | cut -c1-300' EXIT
 
-grep -ihE "dma|readcolor" "$ANDROID_HOME"/emulator/lib/advancedFeatures*.ini || true
 warte_auf_start
 echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)) ist gestartet"
 adb shell "sm list-disks; sm list-volumes all"

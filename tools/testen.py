@@ -463,7 +463,7 @@ def teste_ersten_start():
 
 
 def anzeige():
-    return shell("pidof surfaceflinger", pruefen=False).strip()
+    return shell("pidof surfaceflinger; pidof system_server", pruefen=False).split()
 
 
 def pruefe_abstuerze():
