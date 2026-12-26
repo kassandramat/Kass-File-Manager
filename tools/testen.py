@@ -419,12 +419,13 @@ def teste_aussehen(karte):
 
 
 def rolle_zu(**merkmale):
-    """Rollt im rechten Teil des Tablets nach unten, bis etwas zu sehen ist."""
-    for _ in range(6):
-        if finde(**merkmale):
+    """Rollt im rechten Teil des Tablets nach unten, bis etwas ganz zu sehen ist, auch nicht unter der Taskleiste."""
+    for _ in range(8):
+        element = finde(**merkmale)
+        if element and element.unten < 1400:
             return
-        shell("input swipe 1700 1200 1700 500 500")
-        time.sleep(0.8)
+        shell("input swipe 1700 1100 1700 600 500")
+        time.sleep(1)
 
 
 def teste_einstellungen():
@@ -439,7 +440,7 @@ def teste_einstellungen():
     foto("90-einstellungen")
     tippe(kennung="settings_skip_delete_confirmation")
     shell("input keyevent BACK")
-    time.sleep(1.5)
+    warte_auf(kennung="side_panel_list")
     oeffne("Interner Speicher", "Documents")
     tippe(text="Eins.txt", kennung="item_name", lang=True)
     tippe(beschreibung="Löschen")
