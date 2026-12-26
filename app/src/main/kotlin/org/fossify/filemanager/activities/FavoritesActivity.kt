@@ -2,7 +2,6 @@ package org.fossify.filemanager.activities
 
 import android.graphics.Paint
 import android.os.Bundle
-import org.fossify.commons.dialogs.FilePickerDialog
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
@@ -12,6 +11,7 @@ import org.fossify.commons.interfaces.RefreshRecyclerViewListener
 import org.fossify.filemanager.R
 import org.fossify.filemanager.adapters.ManageFavoritesAdapter
 import org.fossify.filemanager.databinding.ActivityFavoritesBinding
+import org.fossify.filemanager.dialogs.FilePickerDialog
 import org.fossify.filemanager.extensions.config
 
 class FavoritesActivity : SimpleActivity(), RefreshRecyclerViewListener {

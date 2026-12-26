@@ -19,6 +19,7 @@ import org.fossify.commons.extensions.beGoneIf
 import org.fossify.commons.extensions.checkWhatsNew
 import org.fossify.commons.extensions.getBottomNavigationBackgroundColor
 import org.fossify.commons.extensions.getColoredDrawableWithColor
+import org.fossify.commons.extensions.getDoesFilePathExist
 import org.fossify.commons.extensions.getFilePublicUri
 import org.fossify.commons.extensions.getMimeType
 import org.fossify.commons.extensions.getProperBackgroundColor
@@ -30,7 +31,6 @@ import org.fossify.commons.extensions.handleHiddenFolderPasswordProtection
 import org.fossify.commons.extensions.hasOTGConnected
 import org.fossify.commons.extensions.hasPermission
 import org.fossify.commons.extensions.hideKeyboard
-import org.fossify.commons.extensions.humanizePath
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isPathOnOTG
 import org.fossify.commons.extensions.isPathOnSD
@@ -41,29 +41,24 @@ import org.fossify.commons.extensions.sdCardPath
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.updateBottomTabItemColors
 import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.LICENSE_AUTOFITTEXTVIEW
-import org.fossify.commons.helpers.LICENSE_GESTURE_VIEWS
-import org.fossify.commons.helpers.LICENSE_GLIDE
-import org.fossify.commons.helpers.LICENSE_PATTERN
-import org.fossify.commons.helpers.LICENSE_REPRINT
-import org.fossify.commons.helpers.LICENSE_ZIP4J
 import org.fossify.commons.helpers.PERMISSION_WRITE_STORAGE
 import org.fossify.commons.helpers.TAB_FILES
 import org.fossify.commons.helpers.TAB_RECENT_FILES
 import org.fossify.commons.helpers.TAB_STORAGE_ANALYSIS
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.helpers.ensureBackgroundThread
-import org.fossify.commons.models.FAQItem
 import org.fossify.commons.models.RadioItem
 import org.fossify.commons.models.Release
 import org.fossify.filemanager.BuildConfig
 import org.fossify.filemanager.R
 import org.fossify.filemanager.adapters.ViewPagerAdapter
 import org.fossify.filemanager.databinding.ActivityMainBinding
+import org.fossify.filemanager.dialogs.AboutDialog
 import org.fossify.filemanager.dialogs.ChangeSortingDialog
 import org.fossify.filemanager.dialogs.ChangeViewTypeDialog
 import org.fossify.filemanager.dialogs.InsertFilenameDialog
 import org.fossify.filemanager.extensions.config
+import org.fossify.filemanager.extensions.getReadablePath
 import org.fossify.filemanager.extensions.tryOpenPathIntent
 import org.fossify.filemanager.fragments.ItemsFragment
 import org.fossify.filemanager.fragments.MyViewPagerFragment
@@ -71,6 +66,8 @@ import org.fossify.filemanager.fragments.RecentsFragment
 import org.fossify.filemanager.fragments.StorageFragment
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
+import org.fossify.filemanager.helpers.SidePanel
+import org.fossify.filemanager.helpers.getRemovableVolumePath
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import java.io.File
 
@@ -86,6 +83,7 @@ class MainActivity : SimpleActivity() {
 
     private var wasBackJustPressed = false
     private var mTabsToShow = ArrayList<Int>()
+    private var sidePanel: SidePanel? = null
 
     private var mStoredFontSize = 0
     private var mStoredDateFormat = ""
@@ -95,6 +93,7 @@ class MainActivity : SimpleActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        config.wasDonationPromptShown = true    // it would ask to donate to Fossify, there is a link in the About dialog
         appLaunched(BuildConfig.APPLICATION_ID)
         setupOptionsMenu()
         refreshMenuItems()
@@ -109,8 +108,18 @@ class MainActivity : SimpleActivity() {
 
         storeStateVariables()
         setupTabs()
+        sidePanel = SidePanel(
+            activity = this,
+            binding = binding,
+            getCurrentPath = { (getCurrentFragment() as? ItemsFragment)?.currentPath.orEmpty() },
+            openPath = ::openPathFromSidePanel
+        )
 
-        setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.mainTabsHolder))
+        setupEdgeToEdge(
+            padTopSystem = listOf(binding.sidePanelList),
+            padBottomSystem = listOf(binding.sidePanelList),
+            padBottomImeAndSystem = listOf(binding.mainTabsHolder)
+        )
 
         if (savedInstanceState == null) {
             config.temporarilyShowHidden = false
@@ -133,6 +142,7 @@ class MainActivity : SimpleActivity() {
         refreshMenuItems()
         updateMenuColors()
         setupTabColors()
+        sidePanel?.onResume()
 
         getAllFragments().forEach {
             it?.onResume(getProperTextColor())
@@ -158,12 +168,15 @@ class MainActivity : SimpleActivity() {
     override fun onPause() {
         super.onPause()
         storeStateVariables()
+        sidePanel?.onPause()
         config.lastUsedViewPagerPage = binding.mainViewPager.currentItem
     }
 
     override fun onBackPressedCompat(): Boolean {
         val currentFragment = getCurrentFragment()
-        if (binding.mainMenu.isSearchOpen) {
+        if (sidePanel?.onBackPressed() == true) {
+            return true
+        } else if (binding.mainMenu.isSearchOpen) {
             binding.mainMenu.closeSearch()
             return true
         } else if (currentFragment is RecentsFragment || currentFragment is StorageFragment) {
@@ -190,6 +203,7 @@ class MainActivity : SimpleActivity() {
 
     fun refreshMenuItems() {
         val currentFragment = getCurrentFragment() ?: return
+        sidePanel?.refresh()
         val isCreateDocumentIntent = intent.action == Intent.ACTION_CREATE_DOCUMENT
         val currentViewType = config.getFolderViewType(currentFragment.currentPath)
         val favorites = config.favorites
@@ -200,7 +214,7 @@ class MainActivity : SimpleActivity() {
 
             findItem(R.id.add_favorite).isVisible = currentFragment is ItemsFragment && !favorites.contains(currentFragment.currentPath)
             findItem(R.id.remove_favorite).isVisible = currentFragment is ItemsFragment && favorites.contains(currentFragment.currentPath)
-            findItem(R.id.go_to_favorite).isVisible = currentFragment is ItemsFragment && favorites.isNotEmpty()
+            findItem(R.id.go_to_favorite).isVisible = false     // the side panel shows the favorites
 
             findItem(R.id.toggle_filename).isVisible = currentViewType == VIEW_TYPE_GRID && currentFragment !is StorageFragment
             findItem(R.id.go_home).isVisible = currentFragment is ItemsFragment && currentFragment.currentPath != config.homeFolder
@@ -470,6 +484,24 @@ class MainActivity : SimpleActivity() {
         getItemsFragment()?.openPath(newPath, forceRefresh)
     }
 
+    private fun openPathFromSidePanel(path: String) {
+        ensureBackgroundThread {
+            val isAvailable = getDoesFilePathExist(path)
+            runOnUiThread {
+                if (isAvailable) {
+                    openedDirectory()
+                    getAllFragments().forEach {
+                        (it as? ItemOperationsListener)?.finishActMode()
+                    }
+                    binding.mainViewPager.currentItem = 0
+                    getItemsFragment()?.openPath(path)
+                } else {
+                    toast(R.string.folder_not_available)
+                }
+            }
+        }
+    }
+
     private fun goHome() {
         if (config.homeFolder != getCurrentFragment()!!.currentPath) {
             openPath(config.homeFolder)
@@ -529,7 +561,7 @@ class MainActivity : SimpleActivity() {
         var currFavoriteIndex = -1
 
         favorites.forEachIndexed { index, path ->
-            val visiblePath = humanizePath(path).replace("/", " / ")
+            val visiblePath = getReadablePath(path).replace("/", " / ")
             items.add(RadioItem(index, visiblePath, path))
             if (path == getCurrentFragment()!!.currentPath) {
                 currFavoriteIndex = index
@@ -577,21 +609,7 @@ class MainActivity : SimpleActivity() {
     }
 
     private fun launchAbout() {
-        val licenses = LICENSE_GLIDE or LICENSE_PATTERN or LICENSE_REPRINT or LICENSE_GESTURE_VIEWS or LICENSE_AUTOFITTEXTVIEW or LICENSE_ZIP4J
-
-        val faqItems = arrayListOf(
-            FAQItem(R.string.faq_3_title_commons, R.string.faq_3_text_commons),
-            FAQItem(R.string.faq_9_title_commons, R.string.faq_9_text_commons)
-        )
-
-        if (resources.getBoolean(R.bool.is_google_play_build)) {
-            faqItems.add(FAQItem(R.string.faq_2_title_commons, R.string.faq_2_text_commons))
-            faqItems.add(FAQItem(R.string.faq_6_title_commons, R.string.faq_6_text_commons))
-            faqItems.add(FAQItem(R.string.faq_7_title_commons, R.string.faq_7_text_commons))
-            faqItems.add(FAQItem(R.string.faq_10_title_commons, R.string.faq_10_text_commons))
-        }
-
-        startAboutActivity(R.string.app_name, licenses, BuildConfig.VERSION_NAME, faqItems, true)
+        AboutDialog(this)
     }
 
     private fun checkIfRootAvailable() {
@@ -608,7 +626,8 @@ class MainActivity : SimpleActivity() {
     private fun checkInvalidFavorites() {
         ensureBackgroundThread {
             config.favorites.forEach {
-                if (!isPathOnOTG(it) && !isPathOnSD(it) && !File(it).exists()) {
+                // SD cards and USB drives can be missing for a while
+                if (!isPathOnOTG(it) && !isPathOnSD(it) && getRemovableVolumePath(it) == null && !File(it).exists()) {
                     config.removeFavorite(it)
                 }
             }

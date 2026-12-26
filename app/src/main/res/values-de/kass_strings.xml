@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kass_app_name">Kass Dateimanager</string>
+
+    <!-- Seitenleiste -->
+    <string name="toggle_side_panel">Seitenleiste ein- oder ausblenden</string>
+    <string name="side_panel_no_favorites">Noch keine Favoriten. Öffne einen Ordner und wähle oben „Zu Favoriten hinzufügen“, entweder den Stern oder im Menü.</string>
+    <string name="expand_favorites">Favoriten anzeigen</string>
+    <string name="collapse_favorites">Favoriten ausblenden</string>
+    <string name="free_of_total">%1$s frei von %2$s</string>
+    <string name="storage_with_free_space">%1$s (%2$s frei)</string>
+    <string name="storage_not_connected">Nicht angeschlossen</string>
+    <string name="folder_not_available">Dieser Ordner ist gerade nicht erreichbar</string>
+    <string name="usb_needs_restart">Android gibt USB-Laufwerke erst beim Start der App frei. Soll die App jetzt neu starten?</string>
+
+    <!-- Über -->
+    <string name="about_version">Version %1$s, auf der Basis von Fossify File Manager %2$s</string>
+    <string name="about_text">Dies ist eine veränderte Version von Fossify File Manager. 2026 kam die Seitenleiste mit Favoriten, Speicherorten und freiem Platz hinzu. Fossify hat mit dieser Version nichts zu tun, bitte melde Probleme nicht dort. Das Original gibt es auf www.fossify.org.\n\nDie App hat keine Berechtigung für den Internetzugriff.\n\nCopyright © Fossify und Mitwirkende, Änderungen © 2026 kassandramat\n\nDies ist freie Software. Du darfst sie unter den Bedingungen der GNU General Public License, Version 3, weitergeben und verändern. Es gibt keine Gewährleistung. Die Lizenz findest Du beim Quellcode.</string>
+    <string name="about_source_code">Quellcode</string>
+    <string name="about_licenses">Lizenzen</string>
+</resources>
