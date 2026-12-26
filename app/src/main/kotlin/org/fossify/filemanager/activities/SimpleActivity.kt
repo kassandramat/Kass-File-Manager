@@ -41,9 +41,9 @@ open class SimpleActivity : BaseSimpleActivity() {
         private const val MANAGE_STORAGE_RC = 201
     }
 
-    override fun getAppLauncherName() = getString(R.string.app_launcher_name)
+    override fun getAppLauncherName() = getString(R.string.kass_app_name)
 
-    override fun getRepositoryName() = "File-Manager"
+    override fun getRepositoryName() = "Kass-File-Manager"
 
    @SuppressLint("NewApi")
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {

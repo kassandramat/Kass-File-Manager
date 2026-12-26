@@ -1,0 +1,6 @@
+android.permission.MANAGE_EXTERNAL_STORAGE
+android.permission.POST_NOTIFICATIONS
+android.permission.REQUEST_INSTALL_PACKAGES
+android.permission.USE_FINGERPRINT
+android.permission.WRITE_EXTERNAL_STORAGE
+org.fossify.android.permission.WRITE_GLOBAL_SETTINGS

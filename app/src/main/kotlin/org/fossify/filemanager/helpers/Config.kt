@@ -121,4 +121,13 @@ class Config(context: Context) : BaseConfig(context) {
     var wasStorageAnalysisTabAdded: Boolean
         get() = prefs.getBoolean(WAS_STORAGE_ANALYSIS_TAB_ADDED, false)
         set(wasStorageAnalysisTabAdded) = prefs.edit().putBoolean(WAS_STORAGE_ANALYSIS_TAB_ADDED, wasStorageAnalysisTabAdded).apply()
+
+    // only used on big screens, the side panel is a drawer on the others
+    var showSidePanel: Boolean
+        get() = prefs.getBoolean(SHOW_SIDE_PANEL, true)
+        set(showSidePanel) = prefs.edit().putBoolean(SHOW_SIDE_PANEL, showSidePanel).apply()
+
+    var expandSidePanelFavorites: Boolean
+        get() = prefs.getBoolean(EXPAND_SIDE_PANEL_FAVORITES, true)
+        set(expand) = prefs.edit().putBoolean(EXPAND_SIDE_PANEL_FAVORITES, expand).apply()
 }

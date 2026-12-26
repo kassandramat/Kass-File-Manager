@@ -3,11 +3,11 @@ package org.fossify.filemanager.dialogs
 import android.view.View
 import androidx.appcompat.app.AlertDialog
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.dialogs.FilePickerDialog
 import org.fossify.commons.extensions.*
 import org.fossify.filemanager.R
 import org.fossify.filemanager.databinding.DialogCompressAsBinding
 import org.fossify.filemanager.extensions.config
+import org.fossify.filemanager.extensions.getReadablePath
 
 class CompressAsDialog(val activity: BaseSimpleActivity, val path: String, val callback: (destination: String, password: String?) -> Unit) {
     private val binding = DialogCompressAsBinding.inflate(activity.layoutInflater)
@@ -21,10 +21,10 @@ class CompressAsDialog(val activity: BaseSimpleActivity, val path: String, val c
         binding.apply {
             filenameValue.setText(baseFilename)
 
-            folder.setText(activity.humanizePath(realPath))
+            folder.setText(activity.getReadablePath(realPath))
             folder.setOnClickListener {
                 FilePickerDialog(activity, realPath, false, activity.config.shouldShowHidden(), true, true, showFavoritesButton = true) {
-                    folder.setText(activity.humanizePath(it))
+                    folder.setText(activity.getReadablePath(it))
                     realPath = it
                 }
             }

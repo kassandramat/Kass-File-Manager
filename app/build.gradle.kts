@@ -1,6 +1,14 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.FramesComputationMode
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.konan.properties.Properties
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
 import java.io.FileInputStream
 
 plugins {
@@ -23,7 +31,7 @@ fun hasSigningVars(): Boolean {
 
 base {
     val versionCode = project.property("VERSION_CODE").toString().toInt()
-    archivesName = "file-manager-$versionCode"
+    archivesName = "kass-file-manager-$versionCode"
 }
 
 android {
@@ -37,6 +45,9 @@ android {
         versionCode = project.property("VERSION_CODE").toString().toInt()
         multiDexEnabled = true
         vectorDrawables.useSupportLibrary = true
+        buildConfigField("String", "FOSSIFY_VERSION", "\"${project.property("FOSSIFY_VERSION")}\"")
+        // the commons library puts together the names of the launcher icons with the application ID
+        manifestPlaceholders["aliasPackage"] = project.property("APP_ID").toString()
     }
 
     signingConfigs {
@@ -111,7 +122,8 @@ android {
         )
     }
 
-    namespace = project.property("APP_ID").toString()
+    // the package of the source code stays that of Fossify, this makes it easier to take over their updates
+    namespace = "org.fossify.filemanager"
 
     lint {
         checkReleaseBuilds = false
@@ -125,6 +137,59 @@ android {
         language {
             enableSplit = false
         }
+    }
+}
+
+/**
+ * The commons library takes every app whose ID does not start with "org.fossify" for a fake: it shows warnings and turns
+ * off functions, among them the access to SD cards on older devices. This app has an ID of its own to make clear that it
+ * is not from Fossify, so the comparisons in the library have to use that one.
+ */
+abstract class AppIdVisitorFactory : AsmClassVisitorFactory<AppIdVisitorFactory.Parameters> {
+    interface Parameters : InstrumentationParameters {
+        @get:Input
+        val appId: Property<String>
+    }
+
+    override fun isInstrumentable(classData: ClassData): Boolean {
+        return classData.className.substringBefore('$') in listOf(
+            "org.fossify.commons.activities.BaseSimpleActivity",
+            "org.fossify.commons.activities.CustomizationActivity",
+            "org.fossify.commons.dialogs.PropertiesDialog"
+        )
+    }
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val appId = parameters.get().appId.get()
+        val vendorId = appId.substringBeforeLast('.')
+        val replacements = mapOf<Any?, String>(
+            "org.fossify.filemanager" to appId,
+            "org.fossify." to "$vendorId.",
+            "org.fossify" to vendorId,
+            "yfissof" to vendorId.substringAfterLast('.').reversed()
+        )
+
+        return object : ClassVisitor(instrumentationContext.apiVersion.get(), nextClassVisitor) {
+            override fun visitMethod(
+                access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?
+            ): MethodVisitor {
+                val nextMethodVisitor = super.visitMethod(access, name, descriptor, signature, exceptions)
+                return object : MethodVisitor(api, nextMethodVisitor) {
+                    override fun visitLdcInsn(value: Any?) {
+                        super.visitLdcInsn(replacements[value] ?: value)
+                    }
+                }
+            }
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.instrumentation.transformClassesWith(AppIdVisitorFactory::class.java, InstrumentationScope.ALL) {
+            it.appId.set(project.property("APP_ID").toString())
+        }
+        variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COPY_FRAMES)
     }
 }
 

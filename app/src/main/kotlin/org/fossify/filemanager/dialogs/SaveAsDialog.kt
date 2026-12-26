@@ -3,10 +3,10 @@ package org.fossify.filemanager.dialogs
 import androidx.appcompat.app.AlertDialog
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.dialogs.ConfirmationDialog
-import org.fossify.commons.dialogs.FilePickerDialog
 import org.fossify.commons.extensions.*
 import org.fossify.filemanager.R
 import org.fossify.filemanager.databinding.DialogSaveAsBinding
+import org.fossify.filemanager.extensions.getReadablePath
 
 class SaveAsDialog(
     val activity: BaseSimpleActivity, var path: String, val hidePath: Boolean,
@@ -20,7 +20,7 @@ class SaveAsDialog(
 
         var realPath = path.getParentPath()
         val binding = DialogSaveAsBinding.inflate(activity.layoutInflater).apply {
-            folderValue.setText(activity.humanizePath(realPath))
+            folderValue.setText(activity.getReadablePath(realPath))
 
             val fullName = path.getFilenameFromPath()
             val dotAt = fullName.lastIndexOf(".")
@@ -39,7 +39,7 @@ class SaveAsDialog(
             } else {
                 folderValue.setOnClickListener {
                     FilePickerDialog(activity, realPath, false, false, true, true, showFavoritesButton = true) {
-                        folderValue.setText(activity.humanizePath(it))
+                        folderValue.setText(activity.getReadablePath(it))
                         realPath = it
                     }
                 }

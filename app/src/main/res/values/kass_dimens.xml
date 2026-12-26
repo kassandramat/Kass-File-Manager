@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="side_panel_width">300dp</dimen>
+    <dimen name="side_panel_icon_size">24dp</dimen>
+    <dimen name="side_panel_button_padding">14dp</dimen>
+    <dimen name="side_panel_entry_min_height">52dp</dimen>
+    <dimen name="side_panel_entry_corner_radius">16dp</dimen>
+    <!-- aligned with the titles: the margins of an entry, its icon and the space next to it -->
+    <dimen name="side_panel_text_margin">60dp</dimen>
+</resources>

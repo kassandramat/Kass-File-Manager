@@ -1,42 +1,29 @@
-# Fossify File Manager
+# Kass Dateimanager
 
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+Ein Dateimanager für Android-Tablets und -Handys, der rein lokal arbeitet: Er hat keine Berechtigung für den Internetzugriff.
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.filemanager'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/packages/org.fossify.filemanager/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.filemanager"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+> **Veränderte Version:** Diese App beruht auf [Fossify File Manager](https://github.com/FossifyOrg/File-Manager) 1.6.5 und wurde ab Dezember 2026 verändert. Fossify hat mit dieser Version nichts zu tun. Bitte melde Probleme nicht dort.
+>
+> *This is a modified version of [Fossify File Manager](https://github.com/FossifyOrg/File-Manager) 1.6.5, changed since December 2026. It is not affiliated with Fossify. Please do not report problems there.*
 
-Tired of file managers that slow you down and invade your privacy? Unlock a lightning-fast, secure, and completely customizable experience with Fossify File Manager. ⚡
+## Was ist anders als im Original?
 
-**🚀 DOMINATE YOUR DIGITAL WORLD WITH BLAZING-FAST NAVIGATION:**
- - Swiftly manage your files with easy compression and transfer capabilities, keeping your digital life organized.
- - Quickly access your most-used folders with customizable home folder and favorite shortcuts.
- - Find what you need in seconds with intuitive navigation, search, and sorting options.
+- **Seitenleiste** mit den Favoriten, dem internen Speicher, SD-Karten und USB-Laufwerken, jeweils mit freiem Platz. Auf dem Tablet steht sie fest, auf dem Handy klappt sie aus.
+- **USB-Laufwerke** öffnen sich direkt, ohne den Umweg über das Auswahlfenster von Android. Auch beim Kopieren und Verschieben stehen sie als Ziel zur Wahl.
+- **Kein Netzwerkzugriff:** Die Berechtigungen dafür sind ausdrücklich ausgeschlossen. Jeder Bau schlägt fehl, wenn eine unerwartete Berechtigung auftaucht ([Liste](tools/erlaubte-berechtigungen.txt)).
+- **Kein Android-Backup:** Die Einstellungen der App landen weder in der Cloud noch auf anderen Geräten.
+- Favoriten auf SD-Karten und USB-Laufwerken bleiben erhalten, wenn das Laufwerk gerade fehlt.
+- Eigener Name, eigenes Symbol, eigene App-Kennung und ein eigenes Info-Fenster. Der Spendenaufruf von Fossify erscheint nicht. Wer das Projekt unterstützen möchte, findet es auf [fossify.org](https://www.fossify.org).
+- Die Bibliothek „Fossify Commons“ hält Apps mit fremder Kennung für Fälschungen, zeigt dann Warnungen und schaltet Funktionen ab. Beim Bauen wird diese Prüfung auf die Kennung dieser App umgestellt (`AppIdVisitorFactory` in [`app/build.gradle.kts`](app/build.gradle.kts)).
 
-**🔐 FORTIFY YOUR DATA WITH UNPARALLELED PRIVACY AND SECURITY:**
- - Secure sensitive files with password, pattern, or fingerprint locks for hidden items or the entire app.
- - No internet access required – your files stay private and secure on your device.
+## Wie entsteht die App?
 
-**💾 MASTER YOUR STORAGE LIKE A PRO:**
- - Clear space with easy file and folder compression to maximize your device's potential.
- - Identify and clean up space-hogging files with the built-in storage analysis tool.
- - Seamlessly navigate root files, SD cards, and USB devices for total organization.
+Der Ablauf [`app-bauen.yml`](.github/workflows/app-bauen.yml) baut sie bei jeder Änderung auf den Rechnern von GitHub. Die fertige APK-Datei steht danach auf der Seite des Durchlaufs unter „Artifacts“.
 
-**📁 OPTIMIZE YOUR WORKFLOW WITH HANDY TOOLS:**
- - Create desktop shortcuts for instant access to your most-used files and folders.
- - Edit, print, or read documents easily with the light file editor, enhanced by zoom gestures.
+Auf einem eigenen Rechner mit installiertem Android SDK geht es mit `./gradlew assembleFossRelease`.
 
-**🌈 MAKE IT YOUR OWN WITH ENDLESS CUSTOMIZATION:**
- - Enjoy an ad-free, open-source experience that puts you in control, not corporate giants.
- - Personalize colors, themes, and icons to reflect your unique style and preferences.
+## Lizenz
 
-Ditch the bloated, privacy-invading file managers and experience true freedom with Fossify File Manager. Download now and take back control of your digital life!
+Copyright © Fossify und Mitwirkende, Änderungen © 2026 kassandramat
 
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
-
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_en-US.png" width="30%">
-</div>
+Freie Software unter der [GNU General Public License, Version 3](LICENSE), ohne jede Gewährleistung.

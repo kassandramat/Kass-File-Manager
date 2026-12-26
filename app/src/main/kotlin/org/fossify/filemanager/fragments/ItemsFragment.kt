@@ -6,11 +6,9 @@ import android.os.Parcelable
 import android.util.AttributeSet
 import androidx.recyclerview.widget.GridLayoutManager
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.dialogs.StoragePickerDialog
 import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.*
 import org.fossify.commons.models.FileDirItem
-import org.fossify.commons.views.Breadcrumbs
 import org.fossify.commons.views.MyGridLayoutManager
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.filemanager.R
@@ -19,17 +17,20 @@ import org.fossify.filemanager.activities.SimpleActivity
 import org.fossify.filemanager.adapters.ItemsAdapter
 import org.fossify.filemanager.databinding.ItemsFragmentBinding
 import org.fossify.filemanager.dialogs.CreateNewItemDialog
+import org.fossify.filemanager.dialogs.StorageLocationDialog
 import org.fossify.filemanager.extensions.config
+import org.fossify.filemanager.extensions.getReadablePath
 import org.fossify.filemanager.extensions.isPathOnRoot
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
+import org.fossify.filemanager.views.StorageBreadcrumbs
 import java.io.File
 
 class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerFragment<MyViewPagerFragment.ItemsInnerBinding>(context, attributeSet),
     ItemOperationsListener,
-    Breadcrumbs.BreadcrumbsListener {
+    StorageBreadcrumbs.BreadcrumbsListener {
     private var showHidden = false
     private var lastSearchedText = ""
     private var scrollStates = HashMap<String, Parcelable>()
@@ -342,13 +343,13 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                         files.forEach {
                             val parent = it.mPath.getParentPath()
                             if (!it.isDirectory && parent != previousParent && context != null) {
-                                val sectionTitle = ListItem(parent, context!!.humanizePath(parent), false, 0, 0, 0, true, false)
+                                val sectionTitle = ListItem(parent, context!!.getReadablePath(parent), false, 0, 0, 0, true, false)
                                 listItems.add(sectionTitle)
                                 previousParent = parent
                             }
 
                             if (it.isDirectory) {
-                                val sectionTitle = ListItem(it.path, context!!.humanizePath(it.path), true, 0, 0, 0, true, false)
+                                val sectionTitle = ListItem(it.path, context!!.getReadablePath(it.path), true, 0, 0, 0, true, false)
                                 listItems.add(sectionTitle)
                                 previousParent = parent
                             }
@@ -526,7 +527,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
 
     override fun breadcrumbClicked(id: Int) {
         if (id == 0) {
-            StoragePickerDialog(activity as SimpleActivity, currentPath, context!!.config.enableRootAccess, true) {
+            StorageLocationDialog(activity as SimpleActivity, currentPath, context!!.config.enableRootAccess) {
                 getRecyclerAdapter()?.finishActMode()
                 openPath(it)
             }

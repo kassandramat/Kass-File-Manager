@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/side_panel_favorites_header"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/medium_margin"
+    android:background="@drawable/side_panel_entry_background"
+    android:gravity="center_vertical"
+    android:minHeight="?attr/actionBarSize"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/normal_margin"
+    android:paddingEnd="0dp">
+
+    <ImageView
+        android:id="@+id/side_panel_favorites_icon"
+        android:layout_width="@dimen/side_panel_icon_size"
+        android:layout_height="@dimen/side_panel_icon_size"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_star_vector" />
+
+    <org.fossify.commons.views.MyTextView
+        android:id="@+id/side_panel_favorites_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/activity_margin"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/favorites"
+        android:textSize="@dimen/bigger_text_size" />
+
+    <ImageView
+        android:id="@+id/side_panel_favorites_edit"
+        android:layout_width="@dimen/normal_icon_size"
+        android:layout_height="@dimen/normal_icon_size"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/manage_favorites"
+        android:padding="@dimen/side_panel_button_padding"
+        android:src="@drawable/ic_edit_vector" />
+
+    <ImageView
+        android:id="@+id/side_panel_favorites_chevron"
+        android:layout_width="@dimen/normal_icon_size"
+        android:layout_height="@dimen/normal_icon_size"
+        android:padding="@dimen/normal_margin"
+        android:src="@drawable/ic_chevron_down_vector" />
+
+</LinearLayout>
