@@ -98,7 +98,8 @@ def pruefe(name, ergebnis, info=""):
 
 
 def foto(name):
-    daten = adb("exec-out", "screencap", "-p", roh=True)
+    shell("screencap -p /data/local/tmp/bild.png", pruefen=False)
+    daten = adb("exec-out", "cat /data/local/tmp/bild.png", roh=True)
     os.makedirs("testbilder", exist_ok=True)
     with open(f"testbilder/{name}.png", "wb") as datei:
         datei.write(daten)
@@ -145,7 +146,10 @@ def starte_app():
     shell(f"am force-stop {APP}")
     shell(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
     time.sleep(3)
-    warte_auf(kennung="breadcrumb_text", sekunden=30)
+    if not warte_auf(kennung="breadcrumb_text", sekunden=60):
+        foto("start-haengt")
+        print("Sichtbar:", [e for e in bildschirm() if e.text or e.beschreibung])
+        print(shell("dumpsys activity activities | grep -E 'ResumedActivity|mCurrentFocus' | head -5", pruefen=False))
 
 
 def existiert(datei):
@@ -157,7 +161,8 @@ def vorbereiten(apk):
         shell(f"settings put global {name} 0")
     shell("settings put secure immersive_mode_confirmations confirmed")
     shell("settings put system screen_off_timeout 1800000")
-    adb("install", "-g", apk, zeit=300)
+    adb("install", apk, zeit=300)
+    shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
     shell(f"cmd locale set-app-locales {APP} --locales de-DE", pruefen=False)
     shell(f"appops set --uid {APP} MANAGE_EXTERNAL_STORAGE allow")
 
