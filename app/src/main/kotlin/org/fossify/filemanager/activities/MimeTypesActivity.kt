@@ -130,6 +130,10 @@ class MimeTypesActivity : SimpleActivity(), ItemOperationsListener {
         }
     }
 
+    override fun filesRemoved(paths: Set<String>) {
+        storedItems = ArrayList(storedItems.filterNot { it.path in paths })
+    }
+
     override fun selectedPaths(paths: ArrayList<String>) {}
 
     fun searchQueryChanged(text: String) {
@@ -284,7 +288,7 @@ class MimeTypesActivity : SimpleActivity(), ItemOperationsListener {
         )
 
         try {
-            queryCursor(uri, projection) { cursor ->
+            queryCursor(uri, projection, TrashHelper.NOT_IN_TRASH) { cursor ->
                 try {
                     val fullMimetype = cursor.getStringValue(MediaStore.Files.FileColumns.MIME_TYPE)?.lowercase(Locale.getDefault()) ?: return@queryCursor
                     val name = cursor.getStringValue(MediaStore.Files.FileColumns.DISPLAY_NAME)

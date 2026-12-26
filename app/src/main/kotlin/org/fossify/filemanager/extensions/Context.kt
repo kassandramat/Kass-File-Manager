@@ -10,6 +10,7 @@ import org.fossify.filemanager.R
 import org.fossify.filemanager.helpers.Config
 import org.fossify.filemanager.helpers.PRIMARY_VOLUME_NAME
 import org.fossify.filemanager.helpers.getRemovableVolumePath
+import org.fossify.filemanager.models.TrashItem
 import java.util.Locale
 
 val Context.config: Config get() = Config.newInstance(applicationContext)
@@ -34,6 +35,12 @@ fun Context.getStorageRootPath(path: String): String = getUsbDrivePath(path) ?: 
 fun Context.getReadablePath(path: String): String {
     val usbDrivePath = getUsbDrivePath(path) ?: return humanizePath(path)
     return getString(R.string.usb) + path.trimEnd('/').removePrefix(usbDrivePath)
+}
+
+/** Where something in the recycle bin comes from, in a form for humans. */
+fun Context.getOriginalFolder(item: TrashItem): String {
+    val path = item.originalFile?.parent ?: return getString(R.string.trash_unknown_folder)
+    return getReadablePath(path).replace("/", " / ")
 }
 
 fun Context.getAllVolumeNames(): List<String> {

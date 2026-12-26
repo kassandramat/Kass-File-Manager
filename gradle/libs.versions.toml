@@ -12,6 +12,7 @@ commons = "7.1.4"
 #Other
 autofittextview = "0.2.1"
 gestureviews = "2.9.0"
+junit = "4.13.2"
 rootshell = "bc7e5d398e"
 roottools = "965c154e20"
 zip4j = "2.11.6"
@@ -34,6 +35,7 @@ fossify-commons = { module = "org.fossify:commons", version.ref = "commons" }
 #Other
 autofittextview = { module = "me.grantland:autofittextview", version.ref = "autofittextview" }
 gestureviews = { module = "com.alexvasilkov:gesture-views", version.ref = "gestureviews" }
+junit = { module = "junit:junit", version.ref = "junit" }
 rootshell = { module = "com.github.naveensingh:RootShell", version.ref = "rootshell" }
 roottools = { module = "com.github.naveensingh:RootTools", version.ref = "roottools" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }

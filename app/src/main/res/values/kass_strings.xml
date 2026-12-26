@@ -12,11 +12,36 @@
     <string name="storage_with_free_space">%1$s (%2$s free)</string>
     <string name="storage_not_connected">Not connected</string>
     <string name="folder_not_available">This folder is not available at the moment</string>
+    <string name="expand_folder">Show the folders in %1$s</string>
+    <string name="collapse_folder">Hide the folders in %1$s</string>
     <string name="usb_needs_restart">Android only unlocks USB drives when the app starts. Restart the app now?</string>
+
+    <!-- Recycle bin -->
+    <string name="trash_summary" translatable="false">%1$s, %2$s</string>
+    <string name="trash_empty">Empty</string>
+    <string name="trash_info">Items that have been here for more than %1$d days are deleted permanently the next time the app starts.</string>
+    <string name="trash_item_details" translatable="false">%1$s · %2$s</string>
+    <string name="trash_item_info">Original folder: %1$s\nDeleted: %2$s\nSize: %3$s</string>
+    <string name="trash_unknown_folder">Original folder unknown</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="restore">Restore</string>
+    <string name="delete_for_good">Delete permanently</string>
+    <string name="deletion_is_final">This cannot be undone.</string>
+    <string name="no_trash_here">There is no recycle bin here, so this cannot be undone.</string>
+    <string name="moved_to_trash">Moved to the recycle bin</string>
+    <string name="not_moved_to_trash">Not moved to the recycle bin and still there: %1$s\n\nYou can choose to skip the recycle bin when you delete it again.</string>
+    <string name="system_folder_needed">The system and many apps need the folder “Android”, so it cannot be deleted.</string>
+    <string name="restored_to">Restored: %1$s</string>
+    <string name="items_restored">%1$s restored</string>
+    <string name="not_restored">Not restored, still in the recycle bin: %1$s</string>
+    <string name="not_deleted">Not deleted: %1$s</string>
 
     <!-- About -->
     <string name="about_version">Version %1$s, based on Fossify File Manager %2$s</string>
-    <string name="about_text">This is a modified version of Fossify File Manager. The side panel with favorites, storage devices and free space was added in 2026. Fossify has nothing to do with this version, so please do not report problems there. The original is at www.fossify.org.\n\nThe app has no permission to access the internet.\n\nCopyright © Fossify and contributors, changes © 2026 kassandramat\n\nThis is free software. You may pass it on and change it under the terms of the GNU General Public License, version 3. There is no warranty. You can find the license together with the source code.</string>
+    <string name="about_text">This is a modified version of Fossify File Manager. The side panel with favorites, storage devices, free space and the folder tree as well as the recycle bin were added in 2026. Fossify has nothing to do with this version, so please do not report problems there. The original is at www.fossify.org.\n\nThe app has no permission to access the internet.\n\nCopyright © Fossify and contributors, changes © 2026 kassandramat\n\nThis is free software. You may pass it on and change it under the terms of the GNU General Public License, version 3. There is no warranty. You can find the license together with the source code.</string>
     <string name="about_source_code">Source code</string>
     <string name="about_licenses">Licenses</string>
 </resources>

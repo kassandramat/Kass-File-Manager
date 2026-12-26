@@ -7,7 +7,13 @@ interface SidePanelListener {
 
     fun editFavoritesClicked()
 
-    fun favoriteClicked(path: String)
+    /** A favorite or a folder below a storage device was clicked. */
+    fun folderClicked(path: String)
 
     fun storageClicked(location: StorageLocation)
+
+    /** The subfolders of a storage device or folder should be shown or hidden. */
+    fun folderToggled(path: String)
+
+    fun trashClicked()
 }

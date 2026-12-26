@@ -7,6 +7,9 @@ interface ItemOperationsListener {
 
     fun deleteFiles(files: ArrayList<FileDirItem>)
 
+    /** They are gone from the visible list already, but must not come back when the search is closed. */
+    fun filesRemoved(paths: Set<String>)
+
     fun selectedPaths(paths: ArrayList<String>)
 
     fun setupDateTimeFormat()

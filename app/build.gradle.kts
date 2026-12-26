@@ -99,7 +99,11 @@ android {
 
     sourceSets {
         getByName("main").java.directories.add("src/main/kotlin")
+        getByName("test").java.directories.add("src/test/kotlin")
     }
+
+    // only the release version is built
+    testBuildType = "release"
 
     compileOptions {
         val currentJavaVersionFromLibs = JavaVersion.valueOf(libs.versions.app.build.javaVersion.get())
@@ -209,5 +213,6 @@ dependencies {
     implementation(libs.gestureviews)
     implementation(libs.autofittextview)
     implementation(libs.zip4j)
+    testImplementation(libs.junit)
     detektPlugins(libs.compose.detekt)
 }

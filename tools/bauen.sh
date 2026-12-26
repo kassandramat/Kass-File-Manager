@@ -31,7 +31,13 @@ else
 fi
 unset SIGNING_KEY
 
-./gradlew --no-daemon --stacktrace assembleFossRelease
+# die Tests arbeiten mit Dateinamen, die Umlaute und andere Sonderzeichen enthalten
+export LC_ALL=C.UTF-8
+./gradlew --no-daemon --stacktrace testFossReleaseUnitTest assembleFossRelease
+
+echo "== Tests ohne Gerät"
+grep -hoE '<testsuite [^>]*' app/build/test-results/testFossReleaseUnitTest/*.xml \
+    | sed -E 's/.* name="([^"]*)" tests="([^"]*)" skipped="([^"]*)" failures="([^"]*)" errors="([^"]*)".*/\1: \2 Tests, \4 Fehler/'
 
 version="$(sed -n 's/^VERSION_NAME=//p' gradle.properties)"
 mkdir -p ausgabe

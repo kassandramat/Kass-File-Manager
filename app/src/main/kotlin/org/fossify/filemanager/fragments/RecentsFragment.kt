@@ -27,6 +27,7 @@ import org.fossify.filemanager.databinding.RecentsFragmentBinding
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.isPathInHiddenFolder
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
+import org.fossify.filemanager.helpers.TrashHelper
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
 import java.io.File
@@ -164,6 +165,7 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
 
         try {
             val queryArgs = bundleOf(
+                ContentResolver.QUERY_ARG_SQL_SELECTION to TrashHelper.NOT_IN_TRASH,
                 ContentResolver.QUERY_ARG_LIMIT to RECENTS_LIMIT,
                 ContentResolver.QUERY_ARG_SORT_COLUMNS to arrayOf(FileColumns.DATE_MODIFIED),
                 ContentResolver.QUERY_ARG_SORT_DIRECTION to ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
@@ -242,6 +244,10 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
 
     override fun deleteFiles(files: ArrayList<FileDirItem>) {
         handleFileDeleting(files, false)
+    }
+
+    override fun filesRemoved(paths: Set<String>) {
+        filesIgnoringSearch.removeAll { it.path in paths }
     }
 
     override fun searchQueryChanged(text: String) {

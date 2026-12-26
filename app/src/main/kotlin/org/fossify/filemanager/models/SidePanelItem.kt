@@ -23,14 +23,31 @@ sealed class SidePanelItem {
         override val key = "favorite:$path"
     }
 
-    data object Divider : SidePanelItem() {
-        override val key = "divider"
+    data class Divider(val number: Int) : SidePanelItem() {
+        override val key = "divider:$number"
     }
 
     data class Storage(
         val location: StorageLocation,
+        val isExpanded: Boolean,
         val isSelected: Boolean,
     ) : SidePanelItem() {
         override val key = "storage:${location.type}:${location.uuid}"
+    }
+
+    /** @param level 1 for the folders directly on a storage device, 2 for those in them and so on */
+    data class Folder(
+        val path: String,
+        val name: String,
+        val level: Int,
+        val isExpandable: Boolean,
+        val isExpanded: Boolean,
+        val isSelected: Boolean,
+    ) : SidePanelItem() {
+        override val key = "folder:$path"
+    }
+
+    data class Trash(val summary: TrashSummary, val isSelected: Boolean) : SidePanelItem() {
+        override val key = "trash"
     }
 }

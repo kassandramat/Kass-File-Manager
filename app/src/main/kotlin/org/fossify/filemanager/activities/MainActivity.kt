@@ -34,6 +34,7 @@ import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isPathOnOTG
 import org.fossify.commons.extensions.isPathOnSD
+import org.fossify.commons.extensions.isRestrictedSAFOnlyRoot
 import org.fossify.commons.extensions.launchMoreAppsFromUsIntent
 import org.fossify.commons.extensions.onGlobalLayout
 import org.fossify.commons.extensions.onTabSelectionChanged
@@ -67,6 +68,8 @@ import org.fossify.filemanager.fragments.StorageFragment
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.helpers.SidePanel
+import org.fossify.filemanager.helpers.TrashHelper
+import org.fossify.filemanager.helpers.TrashScreen
 import org.fossify.filemanager.helpers.getRemovableVolumePath
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import java.io.File
@@ -77,12 +80,15 @@ class MainActivity : SimpleActivity() {
     companion object {
         private const val BACK_PRESS_TIMEOUT = 5000
         private const val PICKED_PATH = "picked_path"
+        private const val IS_TRASH_OPEN = "is_trash_open"
     }
 
     private val binding by viewBinding(ActivityMainBinding::inflate)
 
     private var wasBackJustPressed = false
+    private var areFilesOutdated = false
     private var mTabsToShow = ArrayList<Int>()
+    private var trashScreen: TrashScreen? = null
     private var sidePanel: SidePanel? = null
 
     private var mStoredFontSize = 0
@@ -108,16 +114,20 @@ class MainActivity : SimpleActivity() {
 
         storeStateVariables()
         setupTabs()
+        if (!isPickIntent()) {
+            trashScreen = TrashScreen(this, binding, onToggled = ::trashToggled, onChanged = ::filesMoved)
+        }
         sidePanel = SidePanel(
             activity = this,
             binding = binding,
+            trashScreen = trashScreen,
             getCurrentPath = { (getCurrentFragment() as? ItemsFragment)?.currentPath.orEmpty() },
             openPath = ::openPathFromSidePanel
         )
 
         setupEdgeToEdge(
             padTopSystem = listOf(binding.sidePanelList),
-            padBottomSystem = listOf(binding.sidePanelList),
+            padBottomSystem = listOf(binding.sidePanelList, binding.trashScreen.trashList),
             padBottomImeAndSystem = listOf(binding.mainTabsHolder)
         )
 
@@ -128,6 +138,9 @@ class MainActivity : SimpleActivity() {
             checkWhatsNewDialog()
             checkIfRootAvailable()
             checkInvalidFavorites()
+            ensureBackgroundThread {
+                TrashHelper(this).deleteExpired()
+            }
         }
     }
 
@@ -142,6 +155,7 @@ class MainActivity : SimpleActivity() {
         refreshMenuItems()
         updateMenuColors()
         setupTabColors()
+        trashScreen?.onResume()
         sidePanel?.onResume()
 
         getAllFragments().forEach {
@@ -174,7 +188,7 @@ class MainActivity : SimpleActivity() {
 
     override fun onBackPressedCompat(): Boolean {
         val currentFragment = getCurrentFragment()
-        if (sidePanel?.onBackPressed() == true) {
+        if (sidePanel?.onBackPressed() == true || trashScreen?.onBackPressed() == true) {
             return true
         } else if (binding.mainMenu.isSearchOpen) {
             binding.mainMenu.closeSearch()
@@ -241,6 +255,10 @@ class MainActivity : SimpleActivity() {
                 getAllFragments().forEach {
                     it?.searchQueryChanged("")
                 }
+
+                if (areFilesOutdated) {
+                    filesMoved()
+                }
             }
 
             onSearchTextChangedListener = { text ->
@@ -277,6 +295,7 @@ class MainActivity : SimpleActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(PICKED_PATH, getItemsFragment()?.currentPath ?: "")
+        outState.putBoolean(IS_TRASH_OPEN, trashScreen?.isOpen == true)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -289,6 +308,10 @@ class MainActivity : SimpleActivity() {
             }
         } else {
             openPath(path, true)
+        }
+
+        if (savedInstanceState.getBoolean(IS_TRASH_OPEN)) {
+            trashScreen?.open()
         }
     }
 
@@ -379,11 +402,8 @@ class MainActivity : SimpleActivity() {
 
     private fun setupTabs() {
         binding.mainTabsHolder.removeAllTabs()
-        val action = intent.action
-        val isPickFileIntent = action == RingtoneManager.ACTION_RINGTONE_PICKER
-                || action == Intent.ACTION_GET_CONTENT
-                || action == Intent.ACTION_PICK
-        val isCreateDocumentIntent = action == Intent.ACTION_CREATE_DOCUMENT
+        val isCreateDocumentIntent = intent.action == Intent.ACTION_CREATE_DOCUMENT
+        val isPickFileIntent = isPickIntent() && !isCreateDocumentIntent
 
         if (isPickFileIntent) {
             mTabsToShow.remove(TAB_STORAGE_ANALYSIS)
@@ -486,13 +506,13 @@ class MainActivity : SimpleActivity() {
 
     private fun openPathFromSidePanel(path: String) {
         ensureBackgroundThread {
-            val isAvailable = getDoesFilePathExist(path)
+            // the folders of other apps seem to be missing until the system file dialog gives access to them
+            val isAvailable = isRestrictedSAFOnlyRoot(path) || getDoesFilePathExist(path)
             runOnUiThread {
                 if (isAvailable) {
+                    trashScreen?.close()
                     openedDirectory()
-                    getAllFragments().forEach {
-                        (it as? ItemOperationsListener)?.finishActMode()
-                    }
+                    finishActModes()
                     binding.mainViewPager.currentItem = 0
                     getItemsFragment()?.openPath(path)
                 } else {
@@ -500,6 +520,39 @@ class MainActivity : SimpleActivity() {
                 }
             }
         }
+    }
+
+    private fun trashToggled() {
+        openedDirectory()
+        finishActModes()
+        sidePanel?.refresh()
+    }
+
+    /** Has to be called when something was moved into the recycle bin or out of it. */
+    fun filesMoved() {
+        sidePanel?.refresh()
+        // refreshing would replace the results of a search
+        areFilesOutdated = binding.mainMenu.isSearchOpen
+        if (!areFilesOutdated) {
+            getItemsFragment()?.refreshFragment()
+            getRecentsFragment()?.refreshFragment()
+        }
+    }
+
+    private fun finishActModes() {
+        getAllFragments().forEach {
+            (it as? ItemOperationsListener)?.finishActMode()
+        }
+    }
+
+    /** Whether another app wants to have a file or a folder from this one. */
+    private fun isPickIntent() = when (intent.action) {
+        RingtoneManager.ACTION_RINGTONE_PICKER,
+        Intent.ACTION_GET_CONTENT,
+        Intent.ACTION_PICK,
+        Intent.ACTION_CREATE_DOCUMENT -> true
+
+        else -> false
     }
 
     private fun goHome() {

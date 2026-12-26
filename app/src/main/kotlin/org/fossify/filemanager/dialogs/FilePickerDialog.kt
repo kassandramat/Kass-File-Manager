@@ -49,6 +49,7 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.FileDirItem
 import org.fossify.filemanager.R
 import org.fossify.filemanager.databinding.DialogStorageFilepickerBinding
+import org.fossify.filemanager.helpers.isTrashPath
 import org.fossify.filemanager.views.StorageBreadcrumbs
 import java.io.File
 
@@ -327,7 +328,7 @@ class FilePickerDialog(
         }
 
         for (file in files) {
-            if (!showHidden && file.name.startsWith('.')) {
+            if (!showHidden && file.name.startsWith('.') || isTrashPath(file.path)) {
                 continue
             }
 

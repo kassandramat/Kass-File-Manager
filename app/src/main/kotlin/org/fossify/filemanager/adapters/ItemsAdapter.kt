@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.viewbinding.ViewBinding
 import com.bumptech.glide.Glide
@@ -88,6 +89,7 @@ import org.fossify.commons.models.FileDirItem
 import org.fossify.commons.models.RadioItem
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.filemanager.R
+import org.fossify.filemanager.activities.MainActivity
 import org.fossify.filemanager.activities.SimpleActivity
 import org.fossify.filemanager.activities.SplashActivity
 import org.fossify.filemanager.databinding.ItemDirGridBinding
@@ -96,6 +98,7 @@ import org.fossify.filemanager.databinding.ItemFileDirListBinding
 import org.fossify.filemanager.databinding.ItemFileGridBinding
 import org.fossify.filemanager.databinding.ItemSectionBinding
 import org.fossify.filemanager.dialogs.CompressAsDialog
+import org.fossify.filemanager.dialogs.DeleteDialog
 import org.fossify.filemanager.dialogs.FilePickerDialog
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.isPathOnRoot
@@ -111,6 +114,7 @@ import org.fossify.filemanager.helpers.OPEN_AS_OTHER
 import org.fossify.filemanager.helpers.OPEN_AS_TEXT
 import org.fossify.filemanager.helpers.OPEN_AS_VIDEO
 import org.fossify.filemanager.helpers.RootHelpers
+import org.fossify.filemanager.helpers.TrashHelper
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
 import java.io.BufferedInputStream
@@ -207,7 +211,7 @@ class ItemsAdapter(
             R.id.cab_compress -> compressSelection()
             R.id.cab_decompress -> decompressSelection()
             R.id.cab_select_all -> selectAll()
-            R.id.cab_delete -> if (config.skipDeleteConfirmation) deleteFiles() else askConfirmDelete()
+            R.id.cab_delete -> askConfirmDelete()
         }
     }
 
@@ -908,19 +912,60 @@ class ItemsAdapter(
     }
 
     private fun askConfirmDelete() {
-        activity.handleDeletePasswordProtection {
-            val itemsCnt = selectedKeys.size
-            val items = if (itemsCnt == 1) {
-                "\"${getFirstSelectedItemPath().getFilenameFromPath()}\""
-            } else {
-                resources.getQuantityString(R.plurals.delete_items, itemsCnt, itemsCnt)
-            }
+        val paths = getSelectedFileDirItems().map { it.path }
+        val trashHelper = TrashHelper(activity)
+        val canUseTrash = trashHelper.isAvailableFor(paths)
+        when {
+            trashHelper.containsSystemFolder(paths) -> activity.toast(R.string.system_folder_needed, Toast.LENGTH_LONG)
 
-            val question = String.format(resources.getString(R.string.deletion_confirmation), items)
-            ConfirmationDialog(activity, question) {
-                deleteFiles()
+            // deleting something for good always needs a confirmation
+            canUseTrash && config.skipDeleteConfirmation -> moveToTrash()
+
+            else -> activity.handleDeletePasswordProtection {
+                DeleteDialog(activity, getItemsText(paths), canUseTrash) { useTrash ->
+                    if (useTrash) moveToTrash() else deleteFiles()
+                }
             }
         }
+    }
+
+    private fun getItemsText(paths: List<String>): String {
+        return if (paths.size == 1) {
+            "\"${paths.single().getFilenameFromPath()}\""
+        } else {
+            resources.getQuantityString(R.plurals.delete_items, paths.size, paths.size)
+        }
+    }
+
+    private fun moveToTrash() {
+        val positions = getSelectedItemPositions()
+        val paths = positions.map { listItems[it].path }
+        removeSelectedItems(positions)
+        positions.forEach { listItems.removeAt(it) }
+        listener?.filesRemoved(paths.toSet())
+
+        ensureBackgroundThread {
+            paths.forEach { config.removeFavorite(it) }
+            val remainingPaths = TrashHelper(activity).add(paths)
+            activity.runOnUiThread {
+                if (remainingPaths.isEmpty()) {
+                    activity.toast(R.string.moved_to_trash)
+                } else {
+                    showRemainingItems(remainingPaths)
+                }
+                (activity as? MainActivity)?.filesMoved()
+            }
+        }
+    }
+
+    private fun showRemainingItems(paths: List<String>) {
+        if (activity.isDestroyed || activity.isFinishing) {
+            return
+        }
+
+        listener?.refreshFragment()
+        val message = activity.getString(R.string.not_moved_to_trash, getItemsText(paths))
+        ConfirmationDialog(activity, message, positive = R.string.ok, negative = 0) {}
     }
 
     private fun deleteFiles() {
@@ -959,6 +1004,7 @@ class ItemsAdapter(
                     positions.forEach {
                         listItems.removeAt(it)
                     }
+                    listener?.filesRemoved(files.map { it.path }.toSet())
                 }
             }
         }

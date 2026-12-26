@@ -130,4 +130,13 @@ class Config(context: Context) : BaseConfig(context) {
     var expandSidePanelFavorites: Boolean
         get() = prefs.getBoolean(EXPAND_SIDE_PANEL_FAVORITES, true)
         set(expand) = prefs.edit().putBoolean(EXPAND_SIDE_PANEL_FAVORITES, expand).apply()
+
+    /** Paths of the storage devices and folders whose subfolders are visible in the side panel. */
+    var expandedFolders: Set<String>
+        get() = prefs.getStringSet(EXPANDED_FOLDERS, emptySet())!!.toSet()
+        set(expandedFolders) = prefs.edit().putStringSet(EXPANDED_FOLDERS, expandedFolders).apply()
+
+    var lastTrashCheck: Long
+        get() = prefs.getLong(LAST_TRASH_CHECK, 0L)
+        set(lastTrashCheck) = prefs.edit().putLong(LAST_TRASH_CHECK, lastTrashCheck).apply()
 }

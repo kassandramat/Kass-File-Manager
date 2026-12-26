@@ -24,6 +24,8 @@ const val SHOW_TABS = "show_tabs"
 const val WAS_STORAGE_ANALYSIS_TAB_ADDED = "was_storage_analysis_tab_added"
 const val SHOW_SIDE_PANEL = "show_side_panel"
 const val EXPAND_SIDE_PANEL_FAVORITES = "expand_side_panel_favorites"
+const val EXPANDED_FOLDERS = "expanded_folders"
+const val LAST_TRASH_CHECK = "last_trash_check"
 
 // open as
 const val OPEN_AS_DEFAULT = 0

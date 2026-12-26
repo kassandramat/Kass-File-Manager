@@ -13,40 +13,53 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <androidx.coordinatorlayout.widget.CoordinatorLayout
-            android:id="@+id/main_coordinator"
+        <FrameLayout
+            android:id="@+id/main_content"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1">
 
-            <org.fossify.commons.views.MySearchMenu
-                android:id="@+id/main_menu"
+            <androidx.coordinatorlayout.widget.CoordinatorLayout
+                android:id="@+id/main_coordinator"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="match_parent">
 
-            <RelativeLayout
-                android:id="@+id/main_holder"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                app:layout_behavior="@string/appbar_scrolling_view_behavior">
+                <org.fossify.commons.views.MySearchMenu
+                    android:id="@+id/main_menu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
 
-                <org.fossify.commons.views.MyViewPager
-                    android:id="@+id/main_view_pager"
+                <RelativeLayout
+                    android:id="@+id/main_holder"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_above="@+id/main_tabs_holder" />
+                    app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-                <com.google.android.material.tabs.TabLayout
-                    android:id="@+id/main_tabs_holder"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_alignParentBottom="true"
-                    app:tabIndicator="@null"
-                    app:tabMinWidth="150dp"
-                    app:tabRippleColor="@null" />
+                    <org.fossify.commons.views.MyViewPager
+                        android:id="@+id/main_view_pager"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_above="@+id/main_tabs_holder" />
 
-            </RelativeLayout>
-        </androidx.coordinatorlayout.widget.CoordinatorLayout>
+                    <com.google.android.material.tabs.TabLayout
+                        android:id="@+id/main_tabs_holder"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentBottom="true"
+                        app:tabIndicator="@null"
+                        app:tabMinWidth="150dp"
+                        app:tabRippleColor="@null" />
+
+                </RelativeLayout>
+            </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+            <!-- the recycle bin covers everything except for the side panel -->
+            <include
+                android:id="@+id/trash_screen"
+                layout="@layout/view_trash"
+                android:visibility="gone" />
+
+        </FrameLayout>
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

@@ -2,6 +2,8 @@ package org.fossify.filemanager.helpers
 
 private val removableVolumeRegex = Regex("^(?:/storage|/mnt/media_rw)/([^/]+)")
 private val internalStorageNames = setOf("emulated", "self")
+private val trashRegex =
+    Regex("^(?:/storage/emulated/\\d+|/storage/(?!emulated/)[^/]+)/${Regex.escape(TrashFolder.FOLDER_NAME)}(?:/|\\z)")
 
 /**
  * Root folder of the SD card or USB drive that contains the path, null for any other path. Android mounts them in
@@ -20,3 +22,6 @@ fun getUsbLabel(usb: String, description: String): String {
         else -> "$usb ($description)"
     }
 }
+
+/** The folder of the recycle bin on the internal storage or an SD card, or something in it. */
+fun isTrashPath(path: String) = trashRegex.containsMatchIn(path)

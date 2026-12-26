@@ -23,6 +23,7 @@ import org.fossify.filemanager.extensions.getReadablePath
 import org.fossify.filemanager.extensions.isPathOnRoot
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
+import org.fossify.filemanager.helpers.isTrashPath
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
 import org.fossify.filemanager.views.StorageBreadcrumbs
@@ -253,7 +254,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     private fun getListItemFromFile(file: File, isSortingBySize: Boolean, lastModifieds: HashMap<String, Long>, getProperChildCount: Boolean): ListItem? {
         val curPath = file.absolutePath
         val curName = file.name
-        if (!showHidden && curName.startsWith(".")) {
+        if (!showHidden && curName.startsWith(".") || isTrashPath(curPath)) {
             return null
         }
 
@@ -383,7 +384,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
         FileDirItem.sorting = context!!.config.getFolderSorting(currentPath)
         val isSortingBySize = sorting and SORT_BY_SIZE != 0
         File(path).listFiles()?.sortedBy { it.isDirectory }?.forEach {
-            if (!showHidden && it.isHidden) {
+            if (!showHidden && it.isHidden || isTrashPath(it.path)) {
                 return@forEach
             }
 
@@ -544,6 +545,10 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     override fun deleteFiles(files: ArrayList<FileDirItem>) {
         val hasFolder = files.any { it.isDirectory }
         handleFileDeleting(files, hasFolder)
+    }
+
+    override fun filesRemoved(paths: Set<String>) {
+        itemsIgnoringSearch.removeAll { it.path in paths }
     }
 
     override fun selectedPaths(paths: ArrayList<String>) {

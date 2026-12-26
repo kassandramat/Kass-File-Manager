@@ -20,8 +20,9 @@ import org.fossify.commons.extensions.getBottomNavigationBackgroundColor
 import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.internalStoragePath
+import org.fossify.commons.extensions.normalizeString
+import org.fossify.commons.helpers.AlphanumericComparator
 import org.fossify.commons.helpers.TAB_FILES
-import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.filemanager.R
 import org.fossify.filemanager.activities.FavoritesActivity
 import org.fossify.filemanager.activities.SimpleActivity
@@ -30,18 +31,25 @@ import org.fossify.filemanager.databinding.ActivityMainBinding
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.openStorageLocation
 import org.fossify.filemanager.interfaces.SidePanelListener
+import org.fossify.filemanager.models.SidePanelContent
 import org.fossify.filemanager.models.StorageLocation
+import org.fossify.filemanager.models.StorageType
+import org.fossify.filemanager.models.Subfolder
+import org.fossify.filemanager.models.TrashSummary
 
 /**
- * The panel on the left with the favorites and all storage devices. It has a fixed place on big screens like those of
- * tablets, on smaller ones it is a drawer. The button in the search bar shows and hides it.
+ * The panel on the left with the favorites, all storage devices with their folders and the recycle bin. It has a fixed
+ * place on big screens like those of tablets, on smaller ones it is a drawer. The button in the search bar shows and
+ * hides it.
  *
+ * @param trashScreen null if there should be no recycle bin
  * @param getCurrentPath path of the folder that is shown at the moment, empty if there is none
  * @param openPath opens a folder
  */
 class SidePanel(
     private val activity: SimpleActivity,
     private val binding: ActivityMainBinding,
+    private val trashScreen: TrashScreen?,
     private val getCurrentPath: () -> String,
     private val openPath: (path: String) -> Unit,
 ) : SidePanelListener {
@@ -62,14 +70,28 @@ class SidePanel(
     private val adapter = SidePanelAdapter(this)
     private val isFixed = activity.resources.configuration.isBigScreen()
     private val button = ImageView(activity)
+
     private val locationsHelper = StorageLocationsHelper(activity)
+
+    // the same order as in the list of files
+    private val folderTree = FolderTree { first, second ->
+        AlphanumericComparator().compare(first.normalizeString().lowercase(), second.normalizeString().lowercase())
+    }
+    private val trashHelper = TrashHelper(activity)
     private var locations = emptyList<StorageLocation>()
-    private var isLoadingLocations = false
+    private var subfolders = emptyMap<String, List<Subfolder>>()
+    private var trashSummary: TrashSummary? = null
+
+    private val locationsLoader = BackgroundLoader(activity, ::loadLocations, ::onLocationsLoaded)
+
+    // separate, because it can take a while to find out the size of the recycle bin
+    private val trashLoader = BackgroundLoader(activity, ::loadTrashSummary, ::onTrashSummaryLoaded)
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
             if (isShown()) {
-                loadLocations()
+                locationsLoader.startIfIdle()
+                trashLoader.startIfIdle()
             }
             list.postDelayed(this, REFRESH_INTERVAL_MS)
         }
@@ -85,7 +107,7 @@ class SidePanel(
             if (isFixed) {
                 moveListOutOfDrawer()
             } else {
-                loadLocationsWhenDrawerOpens()
+                refreshWhenDrawerOpens()
             }
 
             setupButton()
@@ -109,11 +131,12 @@ class SidePanel(
         list.removeCallbacks(refreshRunnable)
     }
 
-    /** Has to be called when another folder is shown, or when favorites or files changed. */
+    /** Has to be called when another folder or the recycle bin is shown, or when favorites or files changed. */
     fun refresh() {
         if (isAvailable) {
             showItems()
-            loadLocations()
+            locationsLoader.start()
+            trashLoader.start()
         }
     }
 
@@ -135,7 +158,7 @@ class SidePanel(
         activity.startActivity(Intent(activity, FavoritesActivity::class.java))
     }
 
-    override fun favoriteClicked(path: String) {
+    override fun folderClicked(path: String) {
         closeDrawer()
         openPath(path)
     }
@@ -145,6 +168,23 @@ class SidePanel(
         activity.openStorageLocation(location) {
             openPath(it)
         }
+    }
+
+    override fun folderToggled(path: String) {
+        val expandedFolders = config.expandedFolders
+        config.expandedFolders = if (path in expandedFolders) {
+            // the folders in it should be collapsed too when it is expanded the next time
+            expandedFolders.filterNot { it == path || it.startsWith("${path.trimEnd('/')}/") }.toSet()
+        } else {
+            expandedFolders + path
+        }
+        showItems()
+        locationsLoader.start()
+    }
+
+    override fun trashClicked() {
+        closeDrawer()
+        trashScreen?.open()
     }
 
     private fun Configuration.isBigScreen(): Boolean {
@@ -160,9 +200,9 @@ class SidePanel(
         list.beVisibleIf(config.showSidePanel)
     }
 
-    private fun loadLocationsWhenDrawerOpens() {
+    private fun refreshWhenDrawerOpens() {
         drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-            override fun onDrawerOpened(drawerView: View) = loadLocations()
+            override fun onDrawerOpened(drawerView: View) = refresh()
         })
     }
 
@@ -217,30 +257,46 @@ class SidePanel(
     }
 
     private fun showItems() {
-        val items = buildSidePanelItems(
+        val content = SidePanelContent(
             favorites = config.favorites,
             areFavoritesExpanded = config.expandSidePanelFavorites,
             locations = locations,
+            expandedPaths = config.expandedFolders,
+            subfolders = subfolders,
+            trash = trashSummary,
+            isTrashOpen = trashScreen?.isOpen == true,
             currentPath = getCurrentPath()
         )
-        adapter.submitList(items)
+        adapter.submitList(buildSidePanelItems(content))
     }
 
-    private fun loadLocations() {
-        if (isLoadingLocations) {
-            return
-        }
+    private fun loadLocations(): Pair<List<StorageLocation>, Map<String, List<Subfolder>>> {
+        val newLocations = locationsHelper.getLocations()
+        val readablePaths = newLocations.filter { it.isReadable }.map { it.path }
+        return newLocations to folderTree.load(readablePaths, config.expandedFolders, config.shouldShowHidden())
+    }
 
-        isLoadingLocations = true
-        ensureBackgroundThread {
-            val newLocations = locationsHelper.getLocations()
-            activity.runOnUiThread {
-                isLoadingLocations = false
-                val removedLocations = locations.filter { old -> newLocations.none { it.path == old.path } }
-                locations = newLocations
-                showItems()
-                leaveRemovedLocations(removedLocations)
-            }
+    private fun onLocationsLoaded(result: Pair<List<StorageLocation>, Map<String, List<Subfolder>>>) {
+        val (newLocations, newSubfolders) = result
+        // the commons library only looks for SD cards when the app starts
+        newLocations.firstOrNull { it.type == StorageType.SD_CARD }?.let { config.sdCardPath = it.path }
+
+        val removedLocations = locations.filter { old -> newLocations.none { it.path == old.path } }
+        locations = newLocations
+        subfolders = newSubfolders
+        showItems()
+        leaveRemovedLocations(removedLocations)
+    }
+
+    private fun loadTrashSummary(): TrashSummary? {
+        return if (trashScreen != null && trashHelper.isAvailable()) trashHelper.getSummary() else null
+    }
+
+    private fun onTrashSummaryLoaded(newSummary: TrashSummary?) {
+        if (newSummary != trashSummary) {
+            trashSummary = newSummary
+            showItems()
+            trashScreen?.refresh()
         }
     }
 

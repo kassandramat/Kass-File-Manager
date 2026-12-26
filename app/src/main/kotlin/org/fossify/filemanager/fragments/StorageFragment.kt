@@ -55,6 +55,7 @@ import org.fossify.filemanager.helpers.OTHERS
 import org.fossify.filemanager.helpers.PRIMARY_VOLUME_NAME
 import org.fossify.filemanager.helpers.SHOW_MIMETYPE
 import org.fossify.filemanager.helpers.VIDEOS
+import org.fossify.filemanager.helpers.TrashHelper
 import org.fossify.filemanager.helpers.VOLUME_NAME
 import org.fossify.filemanager.helpers.archiveMimeTypes
 import org.fossify.filemanager.helpers.extraAudioMimeTypes
@@ -251,7 +252,7 @@ class StorageFragment(
         var archivesSize = 0L
         var othersSize = 0L
         try {
-            context.queryCursor(uri, projection) { cursor ->
+            context.queryCursor(uri, projection, TrashHelper.NOT_IN_TRASH) { cursor ->
                 try {
                     val mimeType =
                         cursor.getStringValue(MediaStore.Files.FileColumns.MIME_TYPE)?.lowercase(Locale.getDefault())
@@ -440,6 +441,7 @@ class StorageFragment(
 
         try {
             val queryArgs = bundleOf(
+                ContentResolver.QUERY_ARG_SQL_SELECTION to TrashHelper.NOT_IN_TRASH,
                 ContentResolver.QUERY_ARG_SORT_COLUMNS to arrayOf(MediaStore.Files.FileColumns.DATE_MODIFIED),
                 ContentResolver.QUERY_ARG_SORT_DIRECTION to ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
             )
@@ -493,6 +495,10 @@ class StorageFragment(
 
     override fun deleteFiles(files: ArrayList<FileDirItem>) {
         handleFileDeleting(files, false)
+    }
+
+    override fun filesRemoved(paths: Set<String>) {
+        allDeviceListItems = ArrayList(allDeviceListItems.filterNot { it.path in paths })
     }
 
     override fun selectedPaths(paths: ArrayList<String>) {}

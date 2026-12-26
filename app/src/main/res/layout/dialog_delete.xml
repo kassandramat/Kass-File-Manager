@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/delete_scrollview"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:id="@+id/delete_holder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/big_margin"
+        android:paddingTop="@dimen/big_margin"
+        android:paddingBottom="@dimen/activity_margin">
+
+        <org.fossify.commons.views.MyTextView
+            android:id="@+id/delete_question"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="@dimen/small_margin"
+            android:textSize="@dimen/bigger_text_size"
+            tools:text="@string/move_to_recycle_bin_confirmation" />
+
+        <org.fossify.commons.views.MyTextView
+            android:id="@+id/delete_warning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/normal_margin"
+            android:text="@string/deletion_is_final"
+            android:textSize="@dimen/bigger_text_size"
+            android:textStyle="bold" />
+
+        <org.fossify.commons.views.MyAppCompatCheckbox
+            android:id="@+id/delete_skip_trash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/normal_margin"
+            android:paddingVertical="@dimen/normal_margin"
+            android:text="@string/skip_the_recycle_bin" />
+
+    </LinearLayout>
+</ScrollView>
