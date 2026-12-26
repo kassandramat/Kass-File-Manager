@@ -412,8 +412,22 @@ def pruefe_abstuerze():
     pruefe("Keine Abstürze", not eigene, abstuerze[-4000:])
 
 
+def zeige_systemfehler():
+    print("== Systemfehler")
+    print(shell("dumpsys dropbox --print 2>/dev/null | grep -vE '^$' | head -150", pruefen=False)[:9000])
+    print("== Absturzprotokoll")
+    print(shell("logcat -d -b crash | tail -80", pruefen=False)[:9000])
+    print("== Neustarts des Systems")
+    print(shell("logcat -d -b events | grep -E 'boot_progress|am_crash|watchdog|am_proc_died|am_kill' | tail -40", pruefen=False)[:6000])
+    print(shell("cat /proc/meminfo | head -5; uptime", pruefen=False))
+
+
 def main():
-    karte = vorbereiten(sys.argv[1])
+    try:
+        karte = vorbereiten(sys.argv[1])
+    except BaseException:
+        zeige_systemfehler()
+        raise
     tests = {
         "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
         "usb": (teste_usb,),
