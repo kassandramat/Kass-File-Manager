@@ -16,24 +16,26 @@ warte_auf_start() {
     timeout 300 adb wait-for-device
     timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
     # Im Simulator stürzt die Anzeige von Android 17 ab, wenn die Gestensteuerung die Farbe des Hintergrunds misst.
-    # Mit den drei Tasten am unteren Rand passiert das nicht.
-    adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
-
-    # kurz nach dem Hochfahren antworten manche Dienste noch nicht zuverlässig
-    local antworten=0 anzeige="" vorher=""
-    for _ in $(seq 80); do
-        anzeige="$(adb shell pidof surfaceflinger 2>/dev/null | tr -d '\r')"
-        if [ "$anzeige" = "$vorher" ] \
+    # Mit den drei Tasten am unteren Rand passiert das nicht. Bis dahin starten Teile des Systems immer wieder neu.
+    local ruhig=0 anzeige="" vorher="" tasten="com.android.internal.systemui.navbar.threebutton"
+    for _ in $(seq 100); do
+        sleep 2
+        anzeige="$(adb shell pidof surfaceflinger 2>/dev/null | tr -d '\r' || true)"
+        if ! adb shell cmd overlay list 2>/dev/null | grep -qF "[x] $tasten"; then
+            adb shell cmd overlay enable "$tasten" > /dev/null 2>&1 || true
+            ruhig=0
+        elif [ -n "$anzeige" ] && [ "$anzeige" = "$vorher" ] \
             && adb shell "settings get global device_name && pm path android && sm list-volumes" > /dev/null 2>&1; then
-            antworten=$((antworten + 1))
+            ruhig=$((ruhig + 1))
         else
-            antworten=0
+            ruhig=0
         fi
         vorher="$anzeige"
-        [ "$antworten" -ge 12 ] && return
-        sleep 2
+        if [ "$ruhig" -ge 15 ]; then
+            return 0
+        fi
     done
-    echo "Das Gerät antwortet nicht zuverlässig"
+    echo "::warning::Das simulierte Gerät läuft nicht stabil"
 }
 
 # Android behandelt nur Laufwerke als USB-Stick, die in dieser Liste stehen. Das simulierte Gerät hat keinen Eintrag
@@ -85,7 +87,7 @@ echo "disk.dataPartition.size=8G" >> "$einstellungen"
 mksdcard -l KARTE 1024M "$ANDROID_AVD_HOME/sd.img"
 emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -feature -ReadColorBufferDma \
     -memory 4096 -cores 4 -writable-system -sdcard "$ANDROID_AVD_HOME/sd.img" > emulator.log 2>&1 &
-trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 emulator.log' EXIT
+trap 'adb emu kill > /dev/null 2>&1 || true; tail -40 emulator.log | cut -c1-300' EXIT
 
 warte_auf_start
 echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)) ist gestartet"
