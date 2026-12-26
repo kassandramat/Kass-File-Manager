@@ -18,7 +18,11 @@ fehler = []
 
 
 def adb(*befehl, pruefen=True, roh=False, zeit=90):
-    ergebnis = subprocess.run(["adb", *befehl], capture_output=True, timeout=zeit)
+    for versuch in range(3):
+        ergebnis = subprocess.run(["adb", *befehl], capture_output=True, timeout=zeit)
+        if ergebnis.returncode == 0 or not pruefen:
+            break
+        time.sleep(3)
     if pruefen and ergebnis.returncode != 0:
         raise RuntimeError(f"adb {' '.join(befehl)}: {ergebnis.stderr.decode()} {ergebnis.stdout.decode()}")
     return ergebnis.stdout if roh else ergebnis.stdout.decode(errors="replace").replace("\r", "")
@@ -159,7 +163,7 @@ def vorbereiten(apk):
 
     karte = ""
     for _ in range(30):
-        orte = re.findall(r"mounted\s+(\S+-\S+)", shell("sm list-volumes public"))
+        orte = re.findall(r"public\S*\s+mounted\s+(\S+-\S+)", shell("sm list-volumes public"))
         if orte:
             karte = "/storage/" + orte[0]
             break
@@ -241,6 +245,27 @@ def teste_tablet(karte):
     geraet(2560, 1600, 320)
 
 
+def kopiere_nach(speicher, ordner, bilder=False):
+    """Kopiert die ausgewählte Datei in einen Ordner auf einem anderen Speicher."""
+    if not finde(beschreibung="Kopieren nach") and not finde(text="Kopieren nach"):
+        tippe(beschreibung="Weitere Optionen")
+    (finde(beschreibung="Kopieren nach") or finde(text="Kopieren nach")).tippen()
+    warte_auf(text="Ordner auswählen")
+    if bilder:
+        foto("05-kopieren-ziel")
+    # das Fenster liegt über der Hauptansicht, seine Pfadleiste ist die einzige lesbare
+    next(e for e in bildschirm() if e.kennung == "breadcrumb_text").tippen()
+    auswahl = warte_auf(enthaelt=speicher)
+    if bilder:
+        foto("06-speicher-auswahl")
+        pruefe("Speicherauswahl zeigt den freien Platz", auswahl and "frei)" in auswahl.text, bildschirm())
+    auswahl.tippen()
+    tippe(text=ordner, kennung="list_item_name")
+    time.sleep(1)
+    tippe(text="OK")
+    time.sleep(4)
+
+
 def teste_dateien(karte):
     print("\n=== Kopieren und Löschen")
     starte_app()
@@ -248,23 +273,7 @@ def teste_dateien(karte):
     tippe(text="Download", kennung="item_name")
     warte_auf_pfad("Intern > Download")
     tippe(text="Brief.txt", kennung="item_name", lang=True)
-    if not finde(beschreibung="Kopieren nach") and not finde(text="Kopieren nach"):
-        tippe(beschreibung="Weitere Optionen")
-    ziel = finde(beschreibung="Kopieren nach") or finde(text="Kopieren nach")
-    pruefe("Menü zum Kopieren", ziel, bildschirm())
-    ziel.tippen()
-    warte_auf(text="Ordner auswählen")
-    foto("05-kopieren-ziel")
-    pfadleiste = [e for e in bildschirm() if e.kennung == "breadcrumb_text"]
-    [e for e in pfadleiste if e.text == "Intern"][-1].tippen()
-    auswahl = warte_auf(enthaelt="SD-Karte (")
-    foto("06-speicher-auswahl")
-    pruefe("Speicherauswahl zeigt den freien Platz", auswahl and "frei)" in auswahl.text, bildschirm())
-    auswahl.tippen()
-    tippe(text="Bilder")
-    time.sleep(1)
-    tippe(text="OK")
-    time.sleep(4)
+    kopiere_nach("SD-Karte (", "Bilder", bilder=True)
     pruefe("Datei ist auf die SD-Karte kopiert", existiert(f"{karte}/Bilder/Brief.txt"), shell(f"ls -R {karte}/Bilder"))
     pruefe("Original ist noch da", existiert("/sdcard/Download/Brief.txt"))
 
@@ -327,6 +336,73 @@ def teste_handy():
     foto("15-handy-quer")
 
 
+def teste_usb():
+    print("\n=== USB-Stick")
+    geraet(2560, 1600, 320)
+    starte_app()
+    nummer = os.environ.get("USB_NUMMER", "99")
+    ausgabe = shell(
+        f"/data/local/tmp/loop_anlegen {nummer}; sleep 2; ls -l /dev/block/loop{nummer}; "
+        f"losetup /dev/block/loop{nummer} /data/local/tmp/usb.img; sleep 8; sm list-disks; sm list-volumes public",
+        pruefen=False
+    )
+    print(ausgabe)
+    ordner = shell("ls /mnt/media_rw", pruefen=False).split()
+    print("Eingehängt:", ordner)
+    eintrag = None
+    ende = time.time() + 25
+    while not eintrag and time.time() < ende:
+        eintrag = next((titel for titel in seitenleiste()[0] if titel.startswith("USB")), None)
+        time.sleep(1)
+    print("Seitenleiste:", seitenleiste())
+    foto("16-usb-leiste")
+    if not eintrag:
+        print(shell("logcat -d -s vold StorageManagerService | tail -40", pruefen=False))
+    pruefe("USB-Stick erscheint von selbst", eintrag, seitenleiste())
+    pruefe("USB-Stick mit freiem Platz", "frei von" in seitenleiste()[0].get(eintrag, ""), seitenleiste())
+    kennung = re.findall(r"public:7,\S*\s+mounted\s+(\S+)", shell("sm list-volumes public"))[0]
+    stick = f"/mnt/media_rw/{kennung}"
+    shell(f"mkdir -p {stick}/Fotos; echo Bild > {stick}/Fotos/Sonne.txt")
+
+    tippe(text=eintrag, kennung="side_panel_entry_title")
+    time.sleep(2)
+    foto("17-usb-offen")
+    pruefe("USB-Stick öffnet sich direkt", warte_auf_pfad("USB") == "USB", (pfad(), bildschirm()))
+    tippe(text="Fotos", kennung="item_name")
+    pruefe("Ordner auf dem Stick", warte_auf_pfad("USB > Fotos") == "USB > Fotos", pfad())
+
+    tippe(text="Sonne.txt", kennung="item_name", lang=True)
+    kopiere_nach("Interner Speicher (", "Download")
+    pruefe("Vom Stick kopieren", existiert("/sdcard/Download/Sonne.txt"))
+
+    tippe(text="Interner Speicher", kennung="side_panel_entry_title")
+    tippe(text="Documents", kennung="item_name")
+    warte_auf_pfad("Intern > Documents")
+    tippe(text="Notiz.txt", kennung="item_name", lang=True)
+    kopiere_nach("USB", "Fotos")
+    pruefe("Auf den Stick kopieren", existiert(f"{stick}/Fotos/Notiz.txt"), shell(f"ls -lR {stick}"))
+
+    tippe(text=eintrag, kennung="side_panel_entry_title")
+    tippe(text="Fotos", kennung="item_name")
+    warte_auf_pfad("USB > Fotos")
+    tippe(beschreibung="Zu Favoriten hinzufügen")
+    tippe(text="Notiz.txt", kennung="item_name", lang=True)
+    tippe(beschreibung="Löschen")
+    tippe(text="Ja")
+    time.sleep(3)
+    pruefe("Auf dem Stick löschen", not existiert(f"{stick}/Fotos/Notiz.txt"))
+    foto("18-usb-favorit")
+
+    shell("sm unmount " + re.findall(r"(public:7,\S*)", shell("sm list-volumes public"))[0])
+    pruefe("Nach dem Abziehen zeigt die App den internen Speicher", warte_auf_pfad("Intern", 20) == "Intern", pfad())
+    pruefe("USB-Stick verschwindet aus der Leiste", eintrag not in seitenleiste()[0], seitenleiste())
+    tippe(text="Fotos", kennung="side_panel_entry_title")
+    time.sleep(1)
+    foto("19-usb-entfernt")
+    starte_app()
+    pruefe("Favorit auf dem Stick bleibt erhalten", "Fotos" in seitenleiste()[0], seitenleiste())
+
+
 def pruefe_abstuerze():
     abstuerze = shell("logcat -d -b crash", pruefen=False)
     eigene = APP in abstuerze or "org.fossify" in abstuerze
@@ -335,7 +411,7 @@ def pruefe_abstuerze():
 
 def main():
     karte = vorbereiten(sys.argv[1])
-    for test in (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy):
+    for test in (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy, teste_usb):
         try:
             test()
         except Exception as ausnahme:  # der nächste Teil soll trotzdem laufen

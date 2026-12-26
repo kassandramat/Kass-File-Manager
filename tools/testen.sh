@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Startet ein simuliertes Android-Gerät mit SD-Karte und lässt darauf den Test aus testen.py laufen.
+# Startet ein simuliertes Android-Gerät mit SD-Karte und USB-Stick und lässt darauf den Test aus testen.py laufen.
 # Gedacht für die Rechner von GitHub (Linux mit KVM). Aufruf: testen.sh <APK-Datei>
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,7 +8,60 @@ apk="$1"
 export ANDROID_HOME="${ANDROID_HOME:?}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/avd"
+export USB_NUMMER=99
 mkdir -p "$ANDROID_AVD_HOME" testbilder
+
+warte_auf_start() {
+    timeout 300 adb wait-for-device
+    timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+    # kurz nach dem Hochfahren antworten manche Dienste noch nicht zuverlässig
+    local antworten=0
+    for _ in $(seq 60); do
+        if adb shell "settings get global device_name && pm path android && sm list-volumes" > /dev/null 2>&1; then
+            antworten=$((antworten + 1))
+        else
+            antworten=0
+        fi
+        [ "$antworten" -ge 5 ] && return
+        sleep 3
+    done
+    echo "Das Gerät antwortet nicht zuverlässig"
+}
+
+# Android behandelt nur Laufwerke als USB-Stick, die in dieser Liste stehen. Das simulierte Gerät hat keinen Eintrag
+# dafür, deshalb kommt einer für ein virtuelles Laufwerk dazu. Es wird erst im Test angeschlossen.
+usb_vorbereiten() {
+    adb root && sleep 3 && adb wait-for-device
+    adb remount || true
+    adb reboot && sleep 10 && warte_auf_start
+    adb root && sleep 3 && adb wait-for-device
+    adb remount || true
+    local liste
+    liste="$(adb shell 'ls /vendor/etc/fstab.ranchu /vendor/etc/fstab.* 2>/dev/null | head -1' | tr -d '\r')"
+    adb shell "echo '/devices/virtual/block/loop$USB_NUMMER auto auto defaults voldmanaged=usb:auto' >> $liste; tail -4 $liste"
+    adb reboot && sleep 10 && warte_auf_start
+    adb root && sleep 3 && adb wait-for-device
+    adb shell setenforce 0
+
+    cat > /tmp/loop_anlegen.c <<'C'
+#include <fcntl.h>
+#include <linux/loop.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/ioctl.h>
+int main(int argc, char **argv) {
+    int fd = open("/dev/loop-control", O_RDWR);
+    int nummer = ioctl(fd, LOOP_CTL_ADD, atoi(argv[1]));
+    if (nummer < 0) perror("loop");
+    return nummer < 0;
+}
+C
+    gcc -static -o /tmp/loop_anlegen /tmp/loop_anlegen.c
+    truncate -s 200M /tmp/usb.img
+    mkfs.vfat -n STICK /tmp/usb.img > /dev/null
+    adb push /tmp/loop_anlegen /tmp/usb.img /data/local/tmp/
+    adb shell chmod 755 /data/local/tmp/loop_anlegen
+}
 
 # das neueste normale Systemabbild, damit der Test zu aktuellen Geräten passt
 abbild="$(sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' | sort -t- -k3 -V -u | tail -1)"
@@ -21,8 +74,8 @@ emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -
     -memory 4096 -cores 4 -writable-system -sdcard "$ANDROID_AVD_HOME/sd.img" > emulator.log 2>&1 &
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 emulator.log' EXIT
 
-timeout 300 adb wait-for-device
-timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+warte_auf_start
 echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)) ist gestartet"
+usb_vorbereiten || echo "::warning::Der simulierte USB-Stick ließ sich nicht vorbereiten"
 
 python3 tools/testen.py "$apk"
