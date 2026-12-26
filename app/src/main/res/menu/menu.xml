@@ -59,6 +59,10 @@
         android:title="@string/column_count"
         app:showAsAction="never" />
     <item
+        android:id="@+id/open_trash"
+        android:title="@string/recycle_bin"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/settings"
         android:icon="@drawable/ic_settings_cog_vector"
         android:title="@string/settings"

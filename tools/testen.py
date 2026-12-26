@@ -416,6 +416,58 @@ def teste_aussehen(karte):
     shell("cmd uimode night no")
 
 
+def rolle_zu(**merkmale):
+    """Rollt im rechten Teil des Tablets nach unten, bis etwas zu sehen ist."""
+    for _ in range(6):
+        if finde(**merkmale):
+            return
+        shell("input swipe 1700 1200 1700 500 500")
+        time.sleep(0.8)
+
+
+def teste_einstellungen():
+    print("\n=== Einstellungen zum Papierkorb")
+    geraet(2560, 1600, 320)
+    shell(f"rm -rf /sdcard/{PAPIERKORB}; mkdir -p /sdcard/Documents; cd /sdcard/Documents; echo 1 > Eins.txt; echo 2 > Zwei.txt")
+    starte_app()
+    tippe(beschreibung="Weitere Optionen")
+    tippe(text="Einstellungen")
+    warte_auf(text="Einstellungen")
+    rolle_zu(kennung="settings_skip_delete_confirmation")
+    foto("90-einstellungen")
+    tippe(kennung="settings_skip_delete_confirmation")
+    shell("input keyevent BACK")
+    time.sleep(1.5)
+    oeffne("Interner Speicher", "Documents")
+    tippe(text="Eins.txt", kennung="item_name", lang=True)
+    tippe(beschreibung="Löschen")
+    pruefe("Ohne Nachfrage in den Papierkorb", warte_bis(lambda: im_papierkorb() == ["Eins.txt"]) and not finde(text="Ja"), im_papierkorb())
+
+    print("\n=== Ohne Leiste")
+    tippe(beschreibung="Weitere Optionen")
+    pruefe("Der Papierkorb steht nicht doppelt im Menü", finde(text="Einstellungen") and not finde(text="Papierkorb", kennung="title"))
+    tippe(text="Einstellungen")
+    rolle_zu(text="Anzuzeigende Tabs festlegen")
+    tippe(text="Anzuzeigende Tabs festlegen")
+    tippe(kennung="manage_visible_tabs_files")
+    tippe(text="OK")
+    time.sleep(1)
+    shell("input keyevent BACK")
+    time.sleep(2)
+    starte_app(warten=False)
+    tippe(beschreibung="Weitere Optionen")
+    pruefe("Ohne den Tab mit den Dateien gibt es keine Leiste", not finde(kennung="side_panel_list"))
+    tippe(text="Papierkorb")
+    pruefe("Der Papierkorb ist dann über das Menü erreichbar", warte_auf(text="Eins.txt", kennung="trash_item_name"), bildschirm())
+    foto("91-papierkorb-ohne-leiste")
+    tippe(text="Eins.txt", kennung="trash_item_name")
+    tippe(text="Wiederherstellen")
+    pruefe("Wiederherstellen klappt auch dort", warte_bis(lambda: existiert("/sdcard/Documents/Eins.txt")))
+    shell("input keyevent BACK")
+    time.sleep(1)
+    pruefe("Zurück schließt ihn", not finde(kennung="trash_list") and warte_auf(beschreibung="Weitere Optionen"), bildschirm())
+
+
 def teste_baum(karte):
     print("\n=== Ordnerbaum")
     shell(f"mkdir -p /sdcard/.versteckt /sdcard/Documents/Rechnungen/2026 {karte}/Alben/Jazz")
@@ -886,7 +938,9 @@ def main():
 
     tests = {
         "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
-        "papierkorb": (lambda: teste_papierkorb(karte), lambda: teste_baum(karte), lambda: teste_aussehen(karte)),
+        "papierkorb": (
+            lambda: teste_papierkorb(karte), lambda: teste_baum(karte), lambda: teste_aussehen(karte), teste_einstellungen
+        ),
         "usb": (teste_usb, teste_ersten_start),
     }
     for test in tests[sys.argv[2]]:

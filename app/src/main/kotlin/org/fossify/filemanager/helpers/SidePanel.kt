@@ -311,7 +311,7 @@ class SidePanel(
     }
 
     private fun loadTrashSummary(): TrashSummary? {
-        return if (trashScreen != null && trashHelper.isAvailable()) trashHelper.getSummary() else null
+        return if (trashScreen?.isAvailable() == true) trashHelper.getSummary() else null
     }
 
     private fun onTrashSummaryLoaded(newSummary: TrashSummary?) {

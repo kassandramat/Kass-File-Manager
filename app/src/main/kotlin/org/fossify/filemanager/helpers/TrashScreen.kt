@@ -56,6 +56,9 @@ class TrashScreen(
         }
     }
 
+    /** False if the app may not use all files. */
+    fun isAvailable() = trashHelper.isAvailable()
+
     fun onResume() {
         val backgroundColor = activity.getProperBackgroundColor()
         val contrastColor = backgroundColor.getContrastColor()
@@ -82,8 +85,12 @@ class TrashScreen(
         activity.hideKeyboard()
         // not gone, otherwise the folders would lose their position
         binding.mainCoordinator.beInvisible()
-        screen.root.beVisible()
+        // the last content could be outdated
+        adapter.showItems(emptyList())
+        updateButton()
+        screen.trashPlaceholder.beGone()
         screen.trashProgress.show()
+        screen.root.beVisible()
         refresh()
         onToggled()
     }

@@ -125,6 +125,10 @@ class TrashAdapter(
     }
 
     private fun setupView(binding: ItemTrashBinding, item: TrashItem, isSelected: Boolean) {
+        if (activity.isDestroyed) {
+            return
+        }
+
         val textSize = activity.getTextSize()
         binding.apply {
             root.setupViewBackground(activity)
