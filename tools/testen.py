@@ -98,14 +98,26 @@ def pruefe(name, ergebnis, info=""):
 
 
 def foto(name):
-    shell("screencap -p /data/local/tmp/bild.png", pruefen=False)
-    daten = adb("exec-out", "cat /data/local/tmp/bild.png", roh=True)
-    os.makedirs("testbilder", exist_ok=True)
-    with open(f"testbilder/{name}.png", "wb") as datei:
-        datei.write(daten)
+    """Nimmt den Bildschirm von außen auf, weil "screencap" am Grafiktreiber des simulierten Android 17 scheitert."""
+    ordner = os.path.abspath("testbilder")
+    os.makedirs(ordner, exist_ok=True)
+    vorher = set(os.listdir(ordner))
+    adb("emu", "screenrecord", "screenshot", ordner, pruefen=False)
+    neu = []
+    for _ in range(10):
+        neu = sorted(set(os.listdir(ordner)) - vorher)
+        if neu:
+            break
+        time.sleep(0.5)
+    if not neu:
+        print("Kein Bildschirmfoto:", name)
+        return
+    time.sleep(0.5)
+    datei = f"{ordner}/{name}.png"
+    os.replace(f"{ordner}/{neu[-1]}", datei)
     if os.environ.get("BILDER_IM_PROTOKOLL") == "1":
         from PIL import Image
-        bild = Image.open(io.BytesIO(daten)).convert("RGB")
+        bild = Image.open(datei).convert("RGB")
         bild.thumbnail((1280, 1280))
         puffer = io.BytesIO()
         bild.save(puffer, "WEBP", quality=60)
