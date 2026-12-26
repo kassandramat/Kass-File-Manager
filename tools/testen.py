@@ -211,12 +211,24 @@ def warte_auf_pfad(erwartet, sekunden=12):
 
 
 def starte_app(warten=True):
-    # Ohne Umweg über den Startbildschirm, denn dort stürzt die Anzeige im Simulator manchmal ab.
-    shell(f"am start -S -n {APP}/{APP}.activities.SplashActivity.Green")
-    time.sleep(3)
-    if warten and not warte_auf(kennung="breadcrumb_text", sekunden=60):
-        foto("start-haengt")
-        print("Sichtbar:", [e for e in bildschirm() if e.text or e.beschreibung])
+    for _ in range(3):
+        vorher = anzeige()
+        # Ohne Umweg über den Startbildschirm, denn dort stürzt die Anzeige im Simulator manchmal ab.
+        shell(f"am start -S -n {APP}/{APP}.activities.SplashActivity.Green")
+        time.sleep(3)
+        if not warten or warte_auf(kennung="breadcrumb_text", sekunden=60):
+            return
+        if anzeige() == vorher:
+            break
+        warte_nach_absturz()
+    foto("start-haengt")
+    print("Sichtbar:", [e for e in bildschirm() if e.text or e.beschreibung])
+
+
+def warte_nach_absturz():
+    """Abstürze der App selbst fallen am Ende im Protokoll auf, hier geht es nur um die Anzeige des Simulators."""
+    print("Die Anzeige des simulierten Geräts ist abgestürzt, die App startet noch einmal", flush=True)
+    time.sleep(45)
 
 
 def existiert(datei):
@@ -555,6 +567,9 @@ def in_der_galerie():
 
 
 def oeffne(speicher, *ordner):
+    if not warte_auf(kennung="side_panel_list", sekunden=8):
+        warte_nach_absturz()
+        starte_app()
     tippe_leiste(text=speicher, kennung="side_panel_entry_title")
     ort = {"Interner Speicher": "Intern"}.get(speicher, speicher)
     warte_auf_pfad(ort)
