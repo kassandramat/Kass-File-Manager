@@ -31,5 +31,16 @@ fi
 echo "ok"
 
 echo "== Signatur"
-"$werkzeuge/apksigner" verify --print-certs "$apk" | grep -E "DN|SHA-256"
+"$werkzeuge/apksigner" verify --print-certs "$apk" | grep -E "DN|SHA-256" | tee /tmp/signatur.txt
+if [[ "$apk" == *-TEST.apk ]]; then
+    echo "Testversion mit Wegwerfschlüssel"
+else
+    # nur mit dem Schlüssel zu diesem Zertifikat nimmt Android die Datei als Update an
+    erwartet="$(openssl x509 -in tools/signatur.crt -outform DER | sha256sum | cut -d ' ' -f 1)"
+    if ! grep -q "$erwartet" /tmp/signatur.txt; then
+        echo "::error::Die App ist nicht mit dem Schlüssel zu tools/signatur.crt signiert"
+        exit 1
+    fi
+    echo "ok, passt zu tools/signatur.crt"
+fi
 sha256sum "$apk"
