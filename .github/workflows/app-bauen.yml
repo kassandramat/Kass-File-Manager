@@ -12,6 +12,8 @@ on:
       - "**.md"
       - "fastlane/**"
       - "graphics/**"
+      - "tools/testen.*"
+      - ".github/workflows/nur-testen.yml"
   workflow_dispatch:
 
 permissions:
@@ -59,8 +61,12 @@ jobs:
           retention-days: 90
 
   testen:
-    name: Auf simuliertem Tablet und Handy testen
+    name: Auf simuliertem Gerät testen
     needs: bauen
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [oberflaeche, usb]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -85,12 +91,12 @@ jobs:
       - name: Testen
         env:
           BILDER_IM_PROTOKOLL: 1
-        run: bash tools/testen.sh ausgabe/*.apk
+        run: bash tools/testen.sh ausgabe/*.apk ${{ matrix.teil }}
 
       - name: Bildschirmfotos bereitstellen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Bildschirmfotos
+          name: Bildschirmfotos-${{ matrix.teil }}
           path: testbilder/
           retention-days: 14
