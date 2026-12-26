@@ -12,8 +12,6 @@ on:
       - "**.md"
       - "fastlane/**"
       - "graphics/**"
-      - "tools/testen.*"
-      - ".github/workflows/nur-testen.yml"
   workflow_dispatch:
 
 permissions:

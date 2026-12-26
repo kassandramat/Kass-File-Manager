@@ -9,6 +9,7 @@
     <string name="collapse_favorites">Favoriten ausblenden</string>
     <string name="free_of_total">%1$s frei von %2$s</string>
     <string name="storage_with_free_space">%1$s (%2$s frei)</string>
+    <string name="storage_not_connected">Nicht angeschlossen</string>
     <string name="folder_not_available">Dieser Ordner ist gerade nicht erreichbar</string>
     <string name="usb_needs_restart">Android gibt USB-Laufwerke erst beim Start der App frei. Soll die App jetzt neu starten?</string>
 

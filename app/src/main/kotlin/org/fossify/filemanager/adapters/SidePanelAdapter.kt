@@ -36,6 +36,7 @@ class SidePanelAdapter(
     companion object {
         private const val EXPANDED_ROTATION = 180f
         private const val SMALLER_TEXT_FACTOR = 0.85f
+        private const val UNAVAILABLE_ALPHA = 0.5f
         private const val ALMOST_FULL_PERCENTAGE = 90
     }
 
@@ -89,7 +90,14 @@ class SidePanelAdapter(
     }
 
     private fun bindFavorite(binding: ItemSidePanelEntryBinding, item: SidePanelItem.Favorite) {
-        bindEntry(binding, item.name, item.parent, R.drawable.ic_folder_vector, item.isSelected)
+        val parent = if (item.isAvailable) {
+            item.parent
+        } else {
+            binding.root.context.getString(R.string.storage_not_connected)
+        }
+
+        bindEntry(binding, item.name, parent, R.drawable.ic_folder_vector, item.isSelected)
+        binding.root.alpha = if (item.isAvailable) 1f else UNAVAILABLE_ALPHA
         binding.sidePanelEntryUsage.beGone()
         binding.root.setOnClickListener { listener.favoriteClicked(item.path) }
     }
@@ -110,6 +118,7 @@ class SidePanelAdapter(
         }
 
         bindEntry(binding, location.label, freeSpace, icon, item.isSelected)
+        binding.root.alpha = 1f
         bindUsage(binding, location)
         binding.root.setOnClickListener { listener.storageClicked(location) }
     }

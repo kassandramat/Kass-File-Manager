@@ -12,10 +12,12 @@ sealed class SidePanelItem {
         override val key = "favorites_hint"
     }
 
+    /** @param isAvailable false if the folder is on an SD card or USB drive that is missing at the moment */
     data class Favorite(
         val path: String,
         val name: String,
         val parent: String,
+        val isAvailable: Boolean,
         val isSelected: Boolean,
     ) : SidePanelItem() {
         override val key = "favorite:$path"

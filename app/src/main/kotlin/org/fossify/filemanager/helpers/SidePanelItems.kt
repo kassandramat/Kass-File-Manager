@@ -45,10 +45,13 @@ private fun getFavoriteItems(
         .map { favorite ->
             val path = favorite.withoutTrailingSlash()
             val location = findLocation(path, locations)
+            // there are no locations until they have been loaded for the first time
+            val isMissing = location == null && locations.isNotEmpty() && getRemovableVolumePath(path) != null
             SidePanelItem.Favorite(
                 path = favorite,
                 name = if (path == location?.path) location.label else path.substringAfterLast('/').ifEmpty { path },
                 parent = getParentLabel(path, location),
+                isAvailable = !isMissing,
                 isSelected = shownPath.isNotEmpty() && path == shownPath,
             )
         }

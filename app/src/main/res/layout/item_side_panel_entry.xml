@@ -53,8 +53,10 @@
             android:layout_height="wrap_content"
             android:layout_marginVertical="@dimen/small_margin"
             android:importantForAccessibility="no"
-            app:trackCornerRadius="@dimen/tiny_margin"
-            app:trackThickness="@dimen/small_margin"
+            app:indicatorTrackGapSize="0dp"
+            app:trackCornerRadius="@dimen/small_margin"
+            app:trackStopIndicatorSize="0dp"
+            app:trackThickness="@dimen/smaller_margin"
             tools:progress="61" />
 
     </LinearLayout>

@@ -14,6 +14,7 @@ import time
 import xml.etree.ElementTree as ET
 
 APP = "io.github.kassandramat.filemanager"
+KNOPF = "Seitenleiste ein- oder ausblenden"
 fehler = []
 
 
@@ -154,14 +155,13 @@ def warte_auf_pfad(erwartet, sekunden=12):
     return pfad()
 
 
-def starte_app():
-    shell(f"am force-stop {APP}")
-    shell(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
+def starte_app(warten=True):
+    # Ohne Umweg über den Startbildschirm, denn dort stürzt die Anzeige im Simulator manchmal ab.
+    shell(f"am start -S -n {APP}/{APP}.activities.SplashActivity.Green")
     time.sleep(3)
-    if not warte_auf(kennung="breadcrumb_text", sekunden=60):
+    if warten and not warte_auf(kennung="breadcrumb_text", sekunden=60):
         foto("start-haengt")
         print("Sichtbar:", [e for e in bildschirm() if e.text or e.beschreibung])
-        print(shell("dumpsys activity activities | grep -E 'ResumedActivity|mCurrentFocus' | head -5", pruefen=False))
 
 
 def existiert(datei):
@@ -192,7 +192,7 @@ def vorbereiten(apk):
     for ordner in ("Download", "Documents/Rechnungen", "DCIM/Urlaub", "Music"):
         shell(f"mkdir -p '/sdcard/{ordner}'")
     shell("echo Hallo > /sdcard/Download/Brief.txt; echo Notiz > /sdcard/Documents/Notiz.txt")
-    shell(f"mkdir -p {karte}/Musik/Jazz {karte}/Bilder; echo Lied > {karte}/Musik/Lied.txt")
+    shell(f"mkdir -p {karte}/Alben/Jazz {karte}/Belege; echo Lied > {karte}/Alben/Lied.txt")
     return karte
 
 
@@ -218,49 +218,57 @@ def teste_tablet(karte):
 
     tippe(text="SD-Karte", kennung="side_panel_entry_title")
     pruefe("Tippen auf SD-Karte öffnet sie", warte_auf_pfad("SD-Karte") == "SD-Karte", pfad())
-    pruefe("Inhalt der SD-Karte ist zu sehen", warte_auf(text="Musik", kennung="item_name"))
+    pruefe("Inhalt der SD-Karte ist zu sehen", warte_auf(text="Alben", kennung="item_name"))
     pruefe("SD-Karte ist markiert", seitenleiste()[1] == ["SD-Karte"], seitenleiste())
 
-    tippe(text="Musik", kennung="item_name")
-    warte_auf_pfad("SD-Karte > Musik")
+    tippe(text="Alben", kennung="item_name")
+    warte_auf_pfad("SD-Karte > Alben")
     tippe(beschreibung="Zu Favoriten hinzufügen")
     time.sleep(1)
     zeilen, markiert = seitenleiste()
-    pruefe("Neuer Favorit erscheint mit seinem Ort", zeilen.get("Musik") == "SD-Karte", zeilen)
-    pruefe("Favorit ist markiert", markiert == ["Musik"], markiert)
+    pruefe("Neuer Favorit erscheint mit seinem Ort", zeilen.get("Alben") == "SD-Karte", zeilen)
+    pruefe("Favorit ist markiert", markiert == ["Alben"], markiert)
     foto("02-tablet-favorit")
 
     tippe(text="Interner Speicher", kennung="side_panel_entry_title")
     pruefe("Tippen auf internen Speicher öffnet ihn", warte_auf_pfad("Intern") == "Intern", pfad())
-    tippe(text="Musik", kennung="side_panel_entry_title")
-    pruefe("Tippen auf den Favoriten öffnet ihn", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+    for ordner in ("Download", "Documents"):
+        tippe(text=ordner, kennung="item_name")
+        warte_auf_pfad(f"Intern > {ordner}")
+        tippe(beschreibung="Zu Favoriten hinzufügen")
+        time.sleep(1)
+        tippe(text="Interner Speicher", kennung="side_panel_entry_title")
+        warte_auf_pfad("Intern")
+    namen = list(seitenleiste()[0])
+    pruefe("Favoriten sind alphabetisch sortiert", namen[:3] == ["Alben", "Documents", "Download"], namen)
+    tippe(text="Alben", kennung="side_panel_entry_title")
+    pruefe("Tippen auf den Favoriten öffnet ihn", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
 
     tippe(kennung="side_panel_favorites_header")
-    pruefe("Favoriten lassen sich zuklappen", "Musik" not in seitenleiste()[0], seitenleiste())
+    pruefe("Favoriten lassen sich zuklappen", "Alben" not in seitenleiste()[0], seitenleiste())
     tippe(kennung="side_panel_favorites_header")
-    pruefe("Favoriten lassen sich aufklappen", "Musik" in seitenleiste()[0], seitenleiste())
+    pruefe("Favoriten lassen sich aufklappen", "Alben" in seitenleiste()[0], seitenleiste())
 
-    knopf = "Seitenleiste ein- oder ausblenden"
-    tippe(beschreibung=knopf)
+    tippe(beschreibung=KNOPF)
     pruefe("Knopf blendet die Leiste aus", not finde(kennung="side_panel_list"))
     foto("03-tablet-ohne-leiste")
-    tippe(beschreibung=knopf)
+    tippe(beschreibung=KNOPF)
     pruefe("Knopf blendet die Leiste ein", finde(kennung="side_panel_list"))
 
     tippe(kennung="top_toolbar_search")
     time.sleep(1)
-    pruefe("Knopf macht bei der Suche Platz", not finde(beschreibung=knopf))
+    pruefe("Knopf macht bei der Suche Platz", not finde(beschreibung=KNOPF))
     shell("input keyevent BACK")
     time.sleep(1)
-    if not finde(beschreibung=knopf):
+    if not finde(beschreibung=KNOPF):
         shell("input keyevent BACK")
-    pruefe("Knopf ist nach der Suche wieder da", warte_auf(beschreibung=knopf))
+    pruefe("Knopf ist nach der Suche wieder da", warte_auf(beschreibung=KNOPF))
 
     print("\n=== Tablet, hoch")
     geraet(1600, 2560, 320)
     warte_auf(kennung="side_panel_list")
     pruefe("Leiste ist auch im Hochformat fest", finde(kennung="side_panel_list"))
-    pruefe("Ordner bleibt beim Drehen offen", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+    pruefe("Ordner bleibt beim Drehen offen", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
     foto("04-tablet-hochformat")
     geraet(2560, 1600, 320)
 
@@ -293,19 +301,19 @@ def teste_dateien(karte):
     tippe(text="Download", kennung="item_name")
     warte_auf_pfad("Intern > Download")
     tippe(text="Brief.txt", kennung="item_name", lang=True)
-    kopiere_nach("SD-Karte (", "Bilder", bilder=True)
-    pruefe("Datei ist auf die SD-Karte kopiert", existiert(f"{karte}/Bilder/Brief.txt"), shell(f"ls -R {karte}/Bilder"))
+    kopiere_nach("SD-Karte (", "Belege", bilder=True)
+    pruefe("Datei ist auf die SD-Karte kopiert", existiert(f"{karte}/Belege/Brief.txt"), shell(f"ls -R {karte}/Belege"))
     pruefe("Original ist noch da", existiert("/sdcard/Download/Brief.txt"))
 
     tippe(text="SD-Karte", kennung="side_panel_entry_title")
-    tippe(text="Bilder", kennung="item_name")
-    warte_auf_pfad("SD-Karte > Bilder")
+    tippe(text="Belege", kennung="item_name")
+    warte_auf_pfad("SD-Karte > Belege")
     tippe(text="Brief.txt", kennung="item_name", lang=True)
     tippe(beschreibung="Löschen")
     foto("07-loeschen")
     tippe(text="Ja")
     time.sleep(3)
-    pruefe("Datei auf der SD-Karte ist gelöscht", not existiert(f"{karte}/Bilder/Brief.txt"))
+    pruefe("Datei auf der SD-Karte ist gelöscht", not existiert(f"{karte}/Belege/Brief.txt"))
 
 
 def teste_fenster():
@@ -319,8 +327,9 @@ def teste_fenster():
     time.sleep(2)
     foto("09-lizenzen")
     shell("input keyevent BACK")
+    time.sleep(1)
     tippe(kennung="side_panel_favorites_edit")
-    pruefe("Stift öffnet die Favoritenverwaltung", warte_auf(enthaelt="Musik"))
+    pruefe("Stift öffnet die Favoritenverwaltung", warte_auf(kennung="manage_favorite_title"))
     foto("10-favoriten-verwalten")
     shell("input keyevent BACK")
     shell("cmd uimode night yes")
@@ -336,23 +345,23 @@ def teste_handy():
     starte_app()
     foto("12-handy-start")
     pruefe("Leiste ist auf dem Handy erst eingeklappt", not finde(kennung="side_panel_entry_title"))
-    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
+    tippe(beschreibung=KNOPF)
     zeilen, _ = seitenleiste()
     foto("13-handy-leiste")
-    pruefe("Leiste klappt aus", {"Musik", "Interner Speicher", "SD-Karte"} <= set(zeilen), zeilen)
+    pruefe("Leiste klappt aus", {"Alben", "Interner Speicher", "SD-Karte"} <= set(zeilen), zeilen)
     shell("input keyevent BACK")
     time.sleep(1.5)
     pruefe("Zurück klappt sie ein", not finde(kennung="side_panel_entry_title"))
-    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
-    tippe(text="Musik", kennung="side_panel_entry_title")
-    pruefe("Favorit öffnet sich", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+    tippe(beschreibung=KNOPF)
+    tippe(text="Alben", kennung="side_panel_entry_title")
+    pruefe("Favorit öffnet sich", warte_auf_pfad("SD-Karte > Alben") == "SD-Karte > Alben", pfad())
     pruefe("Leiste klappt nach der Wahl ein", not finde(kennung="side_panel_entry_title"))
     foto("14-handy-favorit")
 
     print("\n=== Handy, quer")
     geraet(2340, 1080, 420)
     pruefe("Leiste bleibt im Querformat eingeklappt", not finde(kennung="side_panel_entry_title"))
-    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
+    tippe(beschreibung=KNOPF)
     foto("15-handy-quer")
 
 
@@ -416,25 +425,61 @@ def teste_usb():
     shell("sm unmount " + re.findall(r"(public:7,\S*)", shell("sm list-volumes public"))[0])
     pruefe("Nach dem Abziehen zeigt die App den internen Speicher", warte_auf_pfad("Intern", 20) == "Intern", pfad())
     pruefe("USB-Stick verschwindet aus der Leiste", eintrag not in seitenleiste()[0], seitenleiste())
+    pruefe("Favorit zeigt, dass der Stick fehlt", seitenleiste()[0].get("Fotos") == "Nicht angeschlossen", seitenleiste())
     tippe(text="Fotos", kennung="side_panel_entry_title")
     time.sleep(1)
     foto("19-usb-entfernt")
+    pruefe("Fehlender Ordner wechselt nicht die Ansicht", pfad() == "Intern", pfad())
     starte_app()
     pruefe("Favorit auf dem Stick bleibt erhalten", "Fotos" in seitenleiste()[0], seitenleiste())
 
 
+def teste_ersten_start():
+    print("\n=== Erster Start ohne Berechtigung, mit eingestecktem USB-Stick")
+    shell("sm mount " + re.findall(r"(public:7,\S*)", shell("sm list-volumes public"))[0], pruefen=False)
+    shell(f"am force-stop {APP}; pm clear {APP}; appops set --uid {APP} MANAGE_EXTERNAL_STORAGE default")
+    shell(f"cmd locale set-app-locales {APP} --locales de-DE", pruefen=False)
+    starte_app(warten=False)
+    foto("20-erster-start")
+    tippe(text="OK")
+    time.sleep(3)
+    foto("21-einstellungen")
+    schalter = finde(enthaelt="manage all files") or finde(enthaelt="Dateien verwalten")
+    pruefe("Android fragt nach dem Zugriff auf alle Dateien", schalter, bildschirm())
+    schalter.tippen()
+    time.sleep(1)
+    shell("input keyevent BACK")
+    pruefe("Danach sind die Dateien zu sehen", warte_auf(text="Download", kennung="item_name", sekunden=20), bildschirm())
+    foto("22-nach-erlaubnis")
+    stick = next((titel for titel in seitenleiste()[0] if titel.startswith("USB")), None)
+    pruefe("USB-Stick ist aufgeführt", stick, seitenleiste())
+    tippe(text=stick, kennung="side_panel_entry_title")
+    pruefe("Hinweis auf den nötigen Neustart", warte_auf(enthaelt="erst beim Start der App frei"), bildschirm())
+    foto("23-neustart")
+    tippe(text="OK")
+    time.sleep(4)
+    pruefe("Nach dem Neustart ist der Stick offen", warte_auf_pfad("USB", 25) == "USB", (pfad(), bildschirm()))
+    foto("24-nach-neustart")
+
+
+def anzeige():
+    return shell("pidof surfaceflinger", pruefen=False).strip()
+
+
 def pruefe_abstuerze():
-    abstuerze = shell("logcat -d -b crash", pruefen=False)
-    eigene = APP in abstuerze or "org.fossify" in abstuerze
-    pruefe("Keine Abstürze", not eigene, abstuerze[-4000:])
+    protokoll = re.sub(r"^\S+ \S+ +\d+ +\d+ ", "", shell("logcat -d -b crash", pruefen=False), flags=re.M)
+    bloecke = re.split(r"(?=^E AndroidRuntime: FATAL EXCEPTION|^F DEBUG +: \*\*\* \*\*\*)", protokoll, flags=re.M)
+    eigene = [b for b in bloecke if f"Process: {APP}" in b or f">>> {APP}" in b]
+    # stürzt das simulierte System ab, reißt es auch die App mit
+    eigene = [b for b in eigene if "DeadSystem" not in b and "DeadObjectException" not in b]
+    pruefe("Keine Abstürze der App", not eigene, "\n".join(eigene)[:5000])
+    for zeile in sorted(set(re.findall(r"Abort message: .*|>>> \S+ <<<", protokoll))):
+        print("  im Simulator:", zeile)
 
 
 def zeige_systemfehler():
     print("== Absturzprotokoll")
     print(shell("logcat -d -b crash | tail -80", pruefen=False)[:9000])
-    print("== Neustarts des Systems")
-    print(shell("logcat -d -b events | grep -E 'boot_progress|am_crash|watchdog|am_proc_died|am_kill' | tail -40", pruefen=False)[:6000])
-    print(shell("cat /proc/meminfo | head -5; uptime", pruefen=False))
 
 
 def main():
@@ -443,17 +488,26 @@ def main():
     except BaseException:
         zeige_systemfehler()
         raise
+
     tests = {
         "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
-        "usb": (teste_usb,),
+        "usb": (teste_usb, teste_ersten_start),
     }
     for test in tests[sys.argv[2]]:
-        try:
-            test()
-        except Exception as ausnahme:  # der nächste Teil soll trotzdem laufen
-            print("FEHLER ", repr(ausnahme)[:3000], flush=True)
-            fehler.append(str(ausnahme)[:200])
-            foto(f"abbruch-{len(fehler)}")
+        for versuch in (1, 2):
+            fehler_vorher, anzeige_vorher = len(fehler), anzeige()
+            try:
+                test()
+            except Exception as ausnahme:  # der nächste Teil soll trotzdem laufen
+                print("FEHLER ", repr(ausnahme)[:3000], flush=True)
+                fehler.append(str(ausnahme)[:200])
+                foto(f"abbruch-{len(fehler)}")
+            if len(fehler) == fehler_vorher or anzeige() == anzeige_vorher or versuch == 2:
+                break
+            print("Die Anzeige des simulierten Geräts ist abgestürzt, dieser Teil läuft noch einmal")
+            del fehler[fehler_vorher:]
+            time.sleep(60)
+
     pruefe_abstuerze()
     print("\nERGEBNIS:", "alles in Ordnung" if not fehler else f"{len(fehler)} Fehler: {fehler}")
     sys.exit(1 if fehler else 0)
