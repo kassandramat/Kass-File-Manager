@@ -918,14 +918,17 @@ class ItemsAdapter(
         }
 
         val trashHelper = TrashHelper(activity)
+        if (trashHelper.containsSystemFolder(paths)) {
+            activity.toast(R.string.system_folder_needed, Toast.LENGTH_LONG)
+            return
+        }
+
         val canUseTrash = trashHelper.isAvailableFor(paths)
-        when {
-            trashHelper.containsSystemFolder(paths) -> activity.toast(R.string.system_folder_needed, Toast.LENGTH_LONG)
-
-            // deleting something for good always needs a confirmation
-            canUseTrash && config.skipDeleteConfirmation -> moveToTrash()
-
-            else -> activity.handleDeletePasswordProtection {
+        activity.handleDeletePasswordProtection {
+            if (canUseTrash && config.skipDeleteConfirmation) {
+                moveToTrash()
+            } else {
+                // deleting something for good always needs a confirmation
                 DeleteDialog(activity, getItemsText(paths), canUseTrash) { useTrash ->
                     if (useTrash) moveToTrash() else deleteFiles()
                 }

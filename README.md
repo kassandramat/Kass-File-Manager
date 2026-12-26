@@ -30,6 +30,11 @@ Der Ablauf [`app-bauen.yml`](.github/workflows/app-bauen.yml) baut sie bei jeder
 
 Auf einem eigenen Rechner mit installiertem Android SDK geht es mit `./gradlew assembleFossRelease`.
 
+## Versionen
+
+- **2.0.0** (Dezember 2026): Papierkorb und Ordnerbaum
+- **1.0.0** (Dezember 2026): Seitenleiste, direkter Zugriff auf USB-Laufwerke, kein Netzwerkzugriff, eigener Name und eigenes Symbol
+
 ## Lizenz
 
 Copyright © Fossify und Mitwirkende, Änderungen © 2026 kassandramat
