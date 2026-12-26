@@ -4,6 +4,8 @@ import android.content.Context
 import android.provider.MediaStore
 import org.fossify.commons.extensions.isExternalStorageManager
 import org.fossify.commons.extensions.isRestrictedSAFOnlyRoot
+import org.fossify.commons.extensions.normalizeString
+import org.fossify.commons.helpers.AlphanumericComparator
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.models.TrashItem
 import org.fossify.filemanager.models.TrashSummary
@@ -48,11 +50,19 @@ class TrashHelper(private val context: Context) {
         return paths.filter { File(it) !in movedFiles && File(it).exists() }
     }
 
-    /** The most recently deleted item is the first one. */
-    fun getItems(): List<TrashItem> = getTrashFolders().flatMap { it.getItems() }.sortedByDescending { it.deletedAt }
+    /** The most recently deleted items are the first ones, those with the same time are sorted by name. */
+    fun getItems(): List<TrashItem> {
+        val comparator = compareByDescending<Pair<String, TrashItem>> { (_, item) -> item.deletedAt }
+            .thenComparator { (firstName), (secondName) -> AlphanumericComparator().compare(firstName, secondName) }
+        return getTrashFolders()
+            .flatMap { it.getItems() }
+            .map { it.name.normalizeString().lowercase() to it }
+            .sortedWith(comparator)
+            .map { (_, item) -> item }
+    }
 
     fun getSummary(): TrashSummary {
-        val items = getItems()
+        val items = getTrashFolders().flatMap { it.getItems() }
         return TrashSummary(items.size, items.sumOf { it.size })
     }
 

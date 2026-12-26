@@ -53,13 +53,26 @@ class Element:
 
 
 def bildschirm():
-    for _ in range(5):
+    for _ in range(8):
         shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml", pruefen=False)
         inhalt = shell("cat /data/local/tmp/ui.xml", pruefen=False)
         if inhalt.startswith("<?xml"):
-            return [Element(k) for k in ET.fromstring(inhalt).iter("node")]
+            elemente = [Element(k) for k in ET.fromstring(inhalt).iter("node")]
+            if not schliesse_fremde_meldung(elemente):
+                return elemente
         time.sleep(1)
     raise RuntimeError("Der Bildschirminhalt ließ sich nicht lesen")
+
+
+def schliesse_fremde_meldung(elemente):
+    """Auf langsamen Rechnern reagieren manchmal andere Apps des simulierten Geräts nicht, zum Beispiel der Startbildschirm."""
+    knopf = next((e for e in elemente if e.kennung == "aerr_close"), None)
+    titel = next((e.text for e in elemente if e.kennung == "alertTitle"), "")
+    if not knopf or "Kass" in titel:
+        return False
+    print("Meldung einer anderen App:", titel)
+    knopf.tippen()
+    return True
 
 
 def finde(text=None, beschreibung=None, kennung=None, enthaelt=None, elemente=None):
@@ -212,6 +225,7 @@ def vorbereiten(apk):
     for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         shell(f"settings put global {name} 0")
     shell("settings put secure immersive_mode_confirmations confirmed")
+    shell("settings put global hide_error_dialogs 1")
     shell("settings put system screen_off_timeout 1800000")
     adb("install", apk, zeit=300)
     shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
@@ -661,6 +675,7 @@ def teste_papierkorb(karte):
     tippe_leiste(text="Papierkorb", kennung="side_panel_entry_title")
     warte_auf(kennung="trash_item_name")
     foto("51-papierkorb-viele")
+    pruefe("Gleichzeitig Gelöschtes ist nach Namen sortiert", papierkorb_liste()[:3] == ["Datei1.txt", "Datei2.txt", "Datei3.txt"], papierkorb_liste())
     tippe(kennung="trash_item_name", lang=True)
     (finde(beschreibung="Alle auswählen") or finde(text="Alle auswählen")).tippen()
     tippe(beschreibung="Wiederherstellen")
@@ -851,6 +866,8 @@ def pruefe_abstuerze():
     # stürzt das simulierte System ab, reißt es auch die App mit
     eigene = [b for b in eigene if "DeadSystem" not in b and "DeadObjectException" not in b]
     pruefe("Keine Abstürze der App", not eigene, "\n".join(eigene)[:5000])
+    haenger = re.findall(rf"ANR in {re.escape(APP)}.*(?:\n.*){{0,12}}", shell("logcat -d -s ActivityManager", pruefen=False))
+    pruefe("Die App hat immer reagiert", not haenger, "\n".join(haenger)[:5000])
     for zeile in sorted(set(re.findall(r"Abort message: .*|>>> \S+ <<<", protokoll))):
         print("  im Simulator:", zeile)
 
