@@ -15,7 +15,7 @@ mkdir -p "$ANDROID_AVD_HOME" testbilder
 warte_auf_start() {
     timeout 300 adb wait-for-device
     timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
-    # Im Simulator stürzt die Anzeige von Android 17 ab, wenn die Gestensteuerung die Farbe des Hintergrunds misst.
+    # Bei neueren Systemabbildern stürzt die Anzeige ab, wenn die Gestensteuerung die Farbe des Hintergrunds misst.
     # Mit den drei Tasten am unteren Rand passiert das nicht. Bis dahin starten Teile des Systems immer wieder neu.
     local ruhig=0 anzeige="" vorher="" tasten="com.android.internal.systemui.navbar.threebutton"
     for _ in $(seq 100); do
@@ -73,9 +73,11 @@ C
     adb shell chmod 755 /data/local/tmp/loop_anlegen
 }
 
-abbild="${ABBILD:-system-images;android-37.0;google_apis;x86_64}"
-yes 2>/dev/null | sdkmanager --channel="${KANAL:-0}" --install emulator platform-tools "$abbild" > /dev/null || true
-echo "Systemabbild: $abbild, $(emulator -version 2>&1 | grep -m1 -i "emulator version")"
+# Unter Android 17 (android-37.0) besteht die App dieselben Prüfungen, aber der Simulator stürzt beim Wechsel zu einem
+# zweiten Bildschirm ab: Sein Grafiktreiber bricht ab, sobald Android ein Vorschaubild der verlassenen App speichert.
+abbild="${ABBILD:-system-images;android-36;google_apis;x86_64}"
+yes 2>/dev/null | sdkmanager --install emulator platform-tools "$abbild" > /dev/null || true
+echo "Systemabbild: $abbild"
 echo no | avdmanager create avd --force --name test --package "$abbild" --device pixel_tablet > /dev/null
 
 # der voreingestellte Speicher ist schon mit dem System fast voll

@@ -18,7 +18,7 @@ Ein Dateimanager für Android-Tablets und -Handys, der rein lokal arbeitet: Er h
 
 ## Wie entsteht die App?
 
-Der Ablauf [`app-bauen.yml`](.github/workflows/app-bauen.yml) baut sie bei jeder Änderung auf den Rechnern von GitHub. Die fertige APK-Datei steht danach auf der Seite des Durchlaufs unter „Artifacts“.
+Der Ablauf [`app-bauen.yml`](.github/workflows/app-bauen.yml) baut sie bei jeder Änderung auf den Rechnern von GitHub. Die fertige APK-Datei steht danach auf der Seite des Durchlaufs unter „Artifacts“. Zum Schluss bedient ein automatischer Test die App auf einem simulierten Tablet und Handy mit SD-Karte und USB-Stick.
 
 Auf einem eigenen Rechner mit installiertem Android SDK geht es mit `./gradlew assembleFossRelease`.
 
