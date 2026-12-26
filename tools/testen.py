@@ -162,13 +162,16 @@ def vorbereiten(apk):
     shell(f"appops set --uid {APP} MANAGE_EXTERNAL_STORAGE allow")
 
     karte = ""
-    for _ in range(30):
+    for _ in range(40):
         orte = re.findall(r"public\S*\s+mounted\s+(\S+-\S+)", shell("sm list-volumes public"))
         if orte:
             karte = "/storage/" + orte[0]
             break
         time.sleep(2)
     print("Speicherkarte:", karte or "keine", "|", shell("sm list-volumes all").replace("\n", " ; "))
+    if not karte:
+        print(shell("logcat -d | grep -iE 'vold|StorageManagerService|sdcard|vdf' | tail -80", pruefen=False))
+        raise SystemExit("Die SD-Karte des simulierten Geräts fehlt")
     for ordner in ("Download", "Documents/Rechnungen", "DCIM/Urlaub", "Music"):
         shell(f"mkdir -p '/sdcard/{ordner}'")
     shell("echo Hallo > /sdcard/Download/Brief.txt; echo Notiz > /sdcard/Documents/Notiz.txt")
@@ -411,7 +414,11 @@ def pruefe_abstuerze():
 
 def main():
     karte = vorbereiten(sys.argv[1])
-    for test in (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy, teste_usb):
+    tests = {
+        "oberflaeche": (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy),
+        "usb": (teste_usb,),
+    }
+    for test in tests[sys.argv[2]]:
         try:
             test()
         except Exception as ausnahme:  # der nächste Teil soll trotzdem laufen

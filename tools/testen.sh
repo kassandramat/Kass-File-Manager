@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Startet ein simuliertes Android-Gerät mit SD-Karte und USB-Stick und lässt darauf den Test aus testen.py laufen.
-# Gedacht für die Rechner von GitHub (Linux mit KVM). Aufruf: testen.sh <APK-Datei>
+# Startet ein simuliertes Android-Gerät mit SD-Karte und lässt darauf den Test aus testen.py laufen.
+# Gedacht für die Rechner von GitHub (Linux mit KVM). Aufruf: testen.sh <APK-Datei> <oberflaeche|usb>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 apk="$1"
+teil="$2"
 export ANDROID_HOME="${ANDROID_HOME:?}"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_AVD_HOME="${RUNNER_TEMP:-/tmp}/avd"
@@ -81,6 +82,13 @@ trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 emulator.log' EXIT
 
 warte_auf_start
 echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)) ist gestartet"
-usb_vorbereiten || echo "::warning::Der simulierte USB-Stick ließ sich nicht vorbereiten"
+lage() {
+    adb shell "sm list-disks; sm list-volumes all; ls -l /sys/block | grep -oE '[a-z0-9]+ -> .*' | grep -v ram; cat /proc/mounts | grep -E 'media_rw|fuse|/storage'; blkid | grep -v dm-" || true
+}
+lage
+if [ "$teil" = usb ]; then
+    usb_vorbereiten
+    lage
+fi
 
-python3 tools/testen.py "$apk"
+python3 tools/testen.py "$apk" "$teil"
