@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Bedient die App auf einem simulierten Gerät wie ein Mensch und prüft, ob die Seitenleiste tut, was sie soll.
+
+Bildschirmfotos landen in testbilder/. Mit der Umgebungsvariable BILDER_IM_PROTOKOLL=1 stehen sie zusätzlich als Text
+im Protokoll, weil sich die Artifacts von GitHub nicht von überall herunterladen lassen.
+"""
+import base64
+import io
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "io.github.kassandramat.filemanager"
+fehler = []
+
+
+def adb(*befehl, pruefen=True, roh=False, zeit=90):
+    ergebnis = subprocess.run(["adb", *befehl], capture_output=True, timeout=zeit)
+    if pruefen and ergebnis.returncode != 0:
+        raise RuntimeError(f"adb {' '.join(befehl)}: {ergebnis.stderr.decode()} {ergebnis.stdout.decode()}")
+    return ergebnis.stdout if roh else ergebnis.stdout.decode(errors="replace").replace("\r", "")
+
+
+def shell(befehl, **optionen):
+    return adb("shell", befehl, **optionen)
+
+
+class Element:
+    def __init__(self, knoten):
+        self.text = knoten.get("text", "")
+        self.beschreibung = knoten.get("content-desc", "")
+        self.kennung = knoten.get("resource-id", "").split("/")[-1]
+        self.ausgewaehlt = knoten.get("selected") == "true"
+        self.links, self.oben, self.rechts, self.unten = map(int, re.findall(r"-?\d+", knoten.get("bounds")))
+
+    def tippen(self, lang=False):
+        x, y = (self.links + self.rechts) // 2, (self.oben + self.unten) // 2
+        shell(f"input swipe {x} {y} {x} {y} {900 if lang else 60}")
+        time.sleep(0.8)
+
+    def __repr__(self):
+        return f"{self.kennung}:{self.text or self.beschreibung}"
+
+
+def bildschirm():
+    for _ in range(5):
+        shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml", pruefen=False)
+        inhalt = shell("cat /data/local/tmp/ui.xml", pruefen=False)
+        if inhalt.startswith("<?xml"):
+            return [Element(k) for k in ET.fromstring(inhalt).iter("node")]
+        time.sleep(1)
+    raise RuntimeError("Der Bildschirminhalt ließ sich nicht lesen")
+
+
+def finde(text=None, beschreibung=None, kennung=None, enthaelt=None, elemente=None):
+    for element in elemente if elemente is not None else bildschirm():
+        if text is not None and element.text != text:
+            continue
+        if beschreibung is not None and element.beschreibung != beschreibung:
+            continue
+        if kennung is not None and element.kennung != kennung:
+            continue
+        if enthaelt is not None and enthaelt not in element.text:
+            continue
+        return element
+    return None
+
+
+def warte_auf(sekunden=15, **merkmale):
+    ende = time.time() + sekunden
+    while True:
+        element = finde(**merkmale)
+        if element or time.time() > ende:
+            return element
+        time.sleep(0.7)
+
+
+def tippe(lang=False, **merkmale):
+    element = warte_auf(**merkmale)
+    if not element:
+        foto("nicht-gefunden")
+        raise RuntimeError(f"Nicht gefunden: {merkmale}\nSichtbar: {[e for e in bildschirm() if e.text or e.beschreibung]}")
+    element.tippen(lang)
+
+
+def pruefe(name, ergebnis, info=""):
+    print(f"{'ok    ' if ergebnis else 'FEHLER'}  {name}{'' if ergebnis else f'  -> {info}'}", flush=True)
+    if not ergebnis:
+        fehler.append(name)
+        foto("fehler-" + re.sub(r"\W+", "-", name.lower())[:40])
+
+
+def foto(name):
+    daten = adb("exec-out", "screencap", "-p", roh=True)
+    os.makedirs("testbilder", exist_ok=True)
+    with open(f"testbilder/{name}.png", "wb") as datei:
+        datei.write(daten)
+    if os.environ.get("BILDER_IM_PROTOKOLL") == "1":
+        from PIL import Image
+        bild = Image.open(io.BytesIO(daten)).convert("RGB")
+        bild.thumbnail((1280, 1280))
+        puffer = io.BytesIO()
+        bild.save(puffer, "WEBP", quality=60)
+        text = base64.b64encode(puffer.getvalue()).decode()
+        print(f"BILD {name}")
+        for anfang in range(0, len(text), 400):
+            print("B64 " + text[anfang:anfang + 400])
+        print("BILDENDE", flush=True)
+
+
+def seitenleiste(elemente=None):
+    """Titel und Untertitel der Einträge, dazu der markierte Eintrag."""
+    elemente = elemente if elemente is not None else bildschirm()
+    titel = [e for e in elemente if e.kennung == "side_panel_entry_title"]
+    zeilen = {}
+    for element in titel:
+        zusatz = [e for e in elemente if e.kennung == "side_panel_entry_subtitle" and 0 <= e.oben - element.oben < 120]
+        zeilen[element.text] = zusatz[0].text if zusatz else ""
+    markiert = [
+        t.text for t in titel for e in elemente
+        if e.kennung == "side_panel_entry" and e.ausgewaehlt and e.oben <= t.oben <= e.unten
+    ]
+    return zeilen, markiert
+
+
+def pfad():
+    return " > ".join(e.text for e in bildschirm() if e.kennung == "breadcrumb_text")
+
+
+def warte_auf_pfad(erwartet, sekunden=12):
+    ende = time.time() + sekunden
+    while pfad() != erwartet and time.time() < ende:
+        time.sleep(0.7)
+    return pfad()
+
+
+def starte_app():
+    shell(f"am force-stop {APP}")
+    shell(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
+    time.sleep(3)
+    warte_auf(kennung="breadcrumb_text", sekunden=30)
+
+
+def existiert(datei):
+    return "ja" in shell(f"[ -e '{datei}' ] && echo ja || echo nein")
+
+
+def vorbereiten(apk):
+    for name in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        shell(f"settings put global {name} 0")
+    shell("settings put secure immersive_mode_confirmations confirmed")
+    shell("settings put system screen_off_timeout 1800000")
+    adb("install", "-g", apk, zeit=300)
+    shell(f"cmd locale set-app-locales {APP} --locales de-DE", pruefen=False)
+    shell(f"appops set --uid {APP} MANAGE_EXTERNAL_STORAGE allow")
+
+    karte = ""
+    for _ in range(30):
+        orte = re.findall(r"mounted\s+(\S+-\S+)", shell("sm list-volumes public"))
+        if orte:
+            karte = "/storage/" + orte[0]
+            break
+        time.sleep(2)
+    print("Speicherkarte:", karte or "keine", "|", shell("sm list-volumes all").replace("\n", " ; "))
+    for ordner in ("Download", "Documents/Rechnungen", "DCIM/Urlaub", "Music"):
+        shell(f"mkdir -p '/sdcard/{ordner}'")
+    shell("echo Hallo > /sdcard/Download/Brief.txt; echo Notiz > /sdcard/Documents/Notiz.txt")
+    shell(f"mkdir -p {karte}/Musik/Jazz {karte}/Bilder; echo Lied > {karte}/Musik/Lied.txt")
+    return karte
+
+
+def geraet(breite, hoehe, dichte):
+    shell(f"wm size {breite}x{hoehe}; wm density {dichte}")
+    time.sleep(4)
+
+
+def teste_tablet(karte):
+    print("\n=== Tablet, quer")
+    geraet(2560, 1600, 320)
+    starte_app()
+    time.sleep(2)
+    elemente = bildschirm()
+    zeilen, markiert = seitenleiste(elemente)
+    print("Seitenleiste:", zeilen, "markiert:", markiert)
+    foto("01-tablet-start")
+    pruefe("Leiste ist auf dem Tablet sofort sichtbar", finde(kennung="side_panel_list", elemente=elemente))
+    pruefe("Interner Speicher mit freiem Platz", "frei von" in zeilen.get("Interner Speicher", ""), zeilen)
+    pruefe("SD-Karte mit freiem Platz", "frei von" in zeilen.get("SD-Karte", ""), zeilen)
+    pruefe("Hinweis, solange es keine Favoriten gibt", finde(enthaelt="Noch keine Favoriten", elemente=elemente))
+    pruefe("Aktueller Speicher ist markiert", markiert == ["Interner Speicher"], markiert)
+
+    tippe(text="SD-Karte", kennung="side_panel_entry_title")
+    pruefe("Tippen auf SD-Karte öffnet sie", warte_auf_pfad("SD-Karte") == "SD-Karte", pfad())
+    pruefe("Inhalt der SD-Karte ist zu sehen", warte_auf(text="Musik", kennung="item_name"))
+    pruefe("SD-Karte ist markiert", seitenleiste()[1] == ["SD-Karte"], seitenleiste())
+
+    tippe(text="Musik", kennung="item_name")
+    warte_auf_pfad("SD-Karte > Musik")
+    tippe(beschreibung="Zu Favoriten hinzufügen")
+    time.sleep(1)
+    zeilen, markiert = seitenleiste()
+    pruefe("Neuer Favorit erscheint mit seinem Ort", zeilen.get("Musik") == "SD-Karte", zeilen)
+    pruefe("Favorit ist markiert", markiert == ["Musik"], markiert)
+    foto("02-tablet-favorit")
+
+    tippe(text="Interner Speicher", kennung="side_panel_entry_title")
+    pruefe("Tippen auf internen Speicher öffnet ihn", warte_auf_pfad("Intern") == "Intern", pfad())
+    tippe(text="Musik", kennung="side_panel_entry_title")
+    pruefe("Tippen auf den Favoriten öffnet ihn", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+
+    tippe(kennung="side_panel_favorites_header")
+    pruefe("Favoriten lassen sich zuklappen", "Musik" not in seitenleiste()[0], seitenleiste())
+    tippe(kennung="side_panel_favorites_header")
+    pruefe("Favoriten lassen sich aufklappen", "Musik" in seitenleiste()[0], seitenleiste())
+
+    knopf = "Seitenleiste ein- oder ausblenden"
+    tippe(beschreibung=knopf)
+    pruefe("Knopf blendet die Leiste aus", not finde(kennung="side_panel_list"))
+    foto("03-tablet-ohne-leiste")
+    tippe(beschreibung=knopf)
+    pruefe("Knopf blendet die Leiste ein", finde(kennung="side_panel_list"))
+
+    tippe(kennung="top_toolbar_search")
+    time.sleep(1)
+    pruefe("Knopf macht bei der Suche Platz", not finde(beschreibung=knopf))
+    shell("input keyevent BACK")
+    time.sleep(1)
+    if not finde(beschreibung=knopf):
+        shell("input keyevent BACK")
+    pruefe("Knopf ist nach der Suche wieder da", warte_auf(beschreibung=knopf))
+
+    print("\n=== Tablet, hoch")
+    geraet(1600, 2560, 320)
+    warte_auf(kennung="side_panel_list")
+    pruefe("Leiste ist auch im Hochformat fest", finde(kennung="side_panel_list"))
+    pruefe("Ordner bleibt beim Drehen offen", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+    foto("04-tablet-hochformat")
+    geraet(2560, 1600, 320)
+
+
+def teste_dateien(karte):
+    print("\n=== Kopieren und Löschen")
+    starte_app()
+    tippe(text="Interner Speicher", kennung="side_panel_entry_title")
+    tippe(text="Download", kennung="item_name")
+    warte_auf_pfad("Intern > Download")
+    tippe(text="Brief.txt", kennung="item_name", lang=True)
+    if not finde(beschreibung="Kopieren nach") and not finde(text="Kopieren nach"):
+        tippe(beschreibung="Weitere Optionen")
+    ziel = finde(beschreibung="Kopieren nach") or finde(text="Kopieren nach")
+    pruefe("Menü zum Kopieren", ziel, bildschirm())
+    ziel.tippen()
+    warte_auf(text="Ordner auswählen")
+    foto("05-kopieren-ziel")
+    pfadleiste = [e for e in bildschirm() if e.kennung == "breadcrumb_text"]
+    [e for e in pfadleiste if e.text == "Intern"][-1].tippen()
+    auswahl = warte_auf(enthaelt="SD-Karte (")
+    foto("06-speicher-auswahl")
+    pruefe("Speicherauswahl zeigt den freien Platz", auswahl and "frei)" in auswahl.text, bildschirm())
+    auswahl.tippen()
+    tippe(text="Bilder")
+    time.sleep(1)
+    tippe(text="OK")
+    time.sleep(4)
+    pruefe("Datei ist auf die SD-Karte kopiert", existiert(f"{karte}/Bilder/Brief.txt"), shell(f"ls -R {karte}/Bilder"))
+    pruefe("Original ist noch da", existiert("/sdcard/Download/Brief.txt"))
+
+    tippe(text="SD-Karte", kennung="side_panel_entry_title")
+    tippe(text="Bilder", kennung="item_name")
+    warte_auf_pfad("SD-Karte > Bilder")
+    tippe(text="Brief.txt", kennung="item_name", lang=True)
+    tippe(beschreibung="Löschen")
+    foto("07-loeschen")
+    tippe(text="Ja")
+    time.sleep(3)
+    pruefe("Datei auf der SD-Karte ist gelöscht", not existiert(f"{karte}/Bilder/Brief.txt"))
+
+
+def teste_fenster():
+    print("\n=== Info-Fenster und Farben")
+    starte_app()
+    tippe(beschreibung="Weitere Optionen")
+    tippe(text="Über")
+    pruefe("Eigenes Info-Fenster", warte_auf(enthaelt="Fossify File Manager 1.6.5"))
+    foto("08-info")
+    tippe(text="LIZENZEN") if finde(text="LIZENZEN") else tippe(text="Lizenzen")
+    time.sleep(2)
+    foto("09-lizenzen")
+    shell("input keyevent BACK")
+    tippe(kennung="side_panel_favorites_edit")
+    pruefe("Stift öffnet die Favoritenverwaltung", warte_auf(enthaelt="Musik"))
+    foto("10-favoriten-verwalten")
+    shell("input keyevent BACK")
+    shell("cmd uimode night yes")
+    time.sleep(3)
+    starte_app()
+    foto("11-tablet-dunkel")
+    shell("cmd uimode night no")
+
+
+def teste_handy():
+    print("\n=== Handy")
+    geraet(1080, 2340, 420)
+    starte_app()
+    foto("12-handy-start")
+    pruefe("Leiste ist auf dem Handy erst eingeklappt", not finde(kennung="side_panel_entry_title"))
+    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
+    zeilen, _ = seitenleiste()
+    foto("13-handy-leiste")
+    pruefe("Leiste klappt aus", {"Musik", "Interner Speicher", "SD-Karte"} <= set(zeilen), zeilen)
+    shell("input keyevent BACK")
+    time.sleep(1.5)
+    pruefe("Zurück klappt sie ein", not finde(kennung="side_panel_entry_title"))
+    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
+    tippe(text="Musik", kennung="side_panel_entry_title")
+    pruefe("Favorit öffnet sich", warte_auf_pfad("SD-Karte > Musik") == "SD-Karte > Musik", pfad())
+    pruefe("Leiste klappt nach der Wahl ein", not finde(kennung="side_panel_entry_title"))
+    foto("14-handy-favorit")
+
+    print("\n=== Handy, quer")
+    geraet(2340, 1080, 420)
+    pruefe("Leiste bleibt im Querformat eingeklappt", not finde(kennung="side_panel_entry_title"))
+    tippe(beschreibung="Seitenleiste ein- oder ausblenden")
+    foto("15-handy-quer")
+
+
+def pruefe_abstuerze():
+    abstuerze = shell("logcat -d -b crash", pruefen=False)
+    eigene = APP in abstuerze or "org.fossify" in abstuerze
+    pruefe("Keine Abstürze", not eigene, abstuerze[-4000:])
+
+
+def main():
+    karte = vorbereiten(sys.argv[1])
+    for test in (lambda: teste_tablet(karte), lambda: teste_dateien(karte), teste_fenster, teste_handy):
+        try:
+            test()
+        except Exception as ausnahme:  # der nächste Teil soll trotzdem laufen
+            print("FEHLER ", repr(ausnahme)[:3000], flush=True)
+            fehler.append(str(ausnahme)[:200])
+            foto(f"abbruch-{len(fehler)}")
+    pruefe_abstuerze()
+    print("\nERGEBNIS:", "alles in Ordnung" if not fehler else f"{len(fehler)} Fehler: {fehler}")
+    sys.exit(1 if fehler else 0)
+
+
+if __name__ == "__main__":
+    main()

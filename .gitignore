@@ -12,3 +12,5 @@ fastlane/fastlane.json
 fastlane/report.xml
 .kotlin/
 /ausgabe/
+/testbilder/
+/emulator.log
